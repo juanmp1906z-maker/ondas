@@ -24,6 +24,20 @@ npm start
 
 El archivo `.env` no se debe compartir ni subir a GitHub (ya está en `.gitignore`).
 
+## Estudiar: simulador para el ingreso a la ULEAM
+
+Sección **Estudiar** (menú lateral) para preparar la evaluación de ingreso de la ULEAM, basada en el temario oficial del instructivo 2026-1.
+
+- **Perfil**: "Soy estudiante" → carrera del campo Salud y Bienestar (Medicina, Enfermería, Odontología…), fecha del examen y horas diarias.
+- **Temario**: 37 temas — Biología (11), Química (9), Razonamiento verbal (5), Razonamiento numérico (7) y Matemática de refuerzo (5).
+- **4 niveles por tema**: General, Semidetallado, Detallado y Muy detallado.
+- **Cuestionarios**: 340 preguntas de opción múltiple con explicación; un tema se aprueba con 70 %.
+- **Cronograma** automático hasta la fecha del examen, con semanas finales de repaso y simulacros.
+- **Simulacro**: 80 preguntas (10 RV, 10 RN, 30 Biología, 30 Química), 120 minutos, puntaje sobre 1000 (11 y 13 puntos por pregunta, como el examen real).
+- **Progreso** guardado en la base de datos: niveles leídos, mejores notas, intentos y puntaje estimado.
+
+El contenido está en `public/estudio/*.js` (un archivo por materia). Es contenido original; las preguntas son de práctica con el estilo de los ejemplos oficiales.
+
 ## Publicar en internet (Render, gratis)
 
 1. Sube este proyecto a un repositorio de GitHub (el `.env` no se sube).

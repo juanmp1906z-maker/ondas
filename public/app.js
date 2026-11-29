@@ -32,6 +32,7 @@ const ICONS = {
   wave: '<path d="M2 14c3-5 6-5 9 0s6 5 9 0 3-3 2-2"/>',
   users: '<path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.9M16 3.1a4 4 0 0 1 0 7.8"/>',
   lock: '<rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/>',
+  book: '<path d="M2 4h6a4 4 0 0 1 4 4v13a3 3 0 0 0-3-3H2z"/><path d="M22 4h-6a4 4 0 0 0-4 4v13a3 3 0 0 1 3-3h7z"/>',
 };
 const icon = (name, cls = '') => `<svg class="icon ${cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[name] || ''}</svg>`;
 
@@ -229,7 +230,7 @@ function renderAuth(mode = 'login') {
 
 // ---------- shell ----------
 const NAV = [
-  ['#/', 'home', 'Inicio'], ['#/explore', 'explore', 'Explorar'], ['#/notifications', 'bell', 'Notificaciones', 'notif'],
+  ['#/', 'home', 'Inicio'], ['#/estudio', 'book', 'Estudiar'], ['#/explore', 'explore', 'Explorar'], ['#/notifications', 'bell', 'Notificaciones', 'notif'],
   ['#/messages', 'mail', 'Mensajes', 'msgs'], ['#/bookmarks', 'bookmark', 'Guardados'], ['@me', 'user', 'Perfil'], ['#/settings', 'settings', 'Ajustes'],
 ];
 
@@ -908,6 +909,7 @@ async function router() {
   if (first === 'messages') return views.messages(view, q, second);
   if (first === 'bookmarks') return views.bookmarks(view, q);
   if (first === 'settings') return views.settings(view, q);
+  if (first === 'estudio' && views.estudio) return views.estudio(view, q, parts.slice(1));
   if (first === 'post' && second) return views.post(view, q, second);
   if (first === 'u' && second) return views.profile(view, q, decodeURIComponent(second));
   view.innerHTML = `<div class="card">${emptyState('explore', 'Página no encontrada', '<a href="#/" style="color:var(--accent)">Volver al inicio</a>')}</div>`;

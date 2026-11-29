@@ -104,6 +104,38 @@ CREATE TABLE IF NOT EXISTS images (
   data BLOB NOT NULL,
   created_at INTEGER NOT NULL
 );
+CREATE TABLE IF NOT EXISTS study_profiles (
+  user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+  role TEXT NOT NULL,
+  career TEXT NOT NULL,
+  exam_date TEXT,
+  start_date TEXT NOT NULL,
+  hours_per_day REAL NOT NULL DEFAULT 3,
+  include_math INTEGER NOT NULL DEFAULT 1,
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS study_progress (
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  topic_id TEXT NOT NULL,
+  level_read INTEGER NOT NULL DEFAULT 0,
+  best_score REAL,
+  last_score REAL,
+  attempts INTEGER NOT NULL DEFAULT 0,
+  completed INTEGER NOT NULL DEFAULT 0,
+  updated_at INTEGER NOT NULL,
+  PRIMARY KEY (user_id, topic_id)
+);
+CREATE TABLE IF NOT EXISTS quiz_attempts (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  topic_id TEXT NOT NULL,
+  score REAL NOT NULL,
+  total REAL NOT NULL,
+  detail TEXT,
+  created_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_attempts_user ON quiz_attempts(user_id, id);
 CREATE INDEX IF NOT EXISTS idx_posts_user ON posts(user_id, id);
 CREATE INDEX IF NOT EXISTS idx_comments_post ON comments(post_id);
 CREATE INDEX IF NOT EXISTS idx_notif_user ON notifications(user_id, id);
@@ -569,6 +601,67 @@ route('POST', '/api/messages/:username', async ({ user, params, body, res }) => 
   if (!content) throw new HttpError(400, 'El mensaje está vacío');
   const r = await db.prepare('INSERT INTO messages (sender_id, receiver_id, content, created_at) VALUES (?, ?, ?, ?)').run(user.id, u.id, content, now());
   send(res, 201, { message: { id: r.lastInsertRowid, content, created_at: now(), mine: true } });
+});
+
+// ---------- simulador de estudio (ULEAM) ----------
+const CAREERS = ['medicina', 'enfermeria', 'odontologia', 'laboratorio_clinico', 'fisioterapia', 'fonoaudiologia',
+  'nutricion', 'psicologia', 'terapia_ocupacional'];
+const isDate = s => /^\d{4}-\d{2}-\d{2}$/.test(s || '') && !isNaN(Date.parse(s));
+const isTopic = s => /^[a-z0-9-]{2,40}$/.test(s || '');
+
+route('GET', '/api/study', async ({ user, res }) => {
+  const profile = await db.prepare('SELECT role, career, exam_date, start_date, hours_per_day, include_math, created_at FROM study_profiles WHERE user_id = ?').get(user.id);
+  const progress = await db.prepare('SELECT topic_id, level_read, best_score, last_score, attempts, completed, updated_at FROM study_progress WHERE user_id = ?').all(user.id);
+  const attempts = await db.prepare('SELECT id, topic_id, score, total, created_at FROM quiz_attempts WHERE user_id = ? ORDER BY id DESC LIMIT 60').all(user.id);
+  send(res, 200, { profile: profile || null, progress, attempts });
+});
+
+route('PUT', '/api/study/profile', async ({ user, body, res }) => {
+  const role = body.role === 'estudiante' ? 'estudiante' : null;
+  if (!role) throw new HttpError(400, 'Perfil no válido');
+  const career = String(body.career || '');
+  if (!CAREERS.includes(career)) throw new HttpError(400, 'Carrera no disponible todavía');
+  const exam = body.exam_date ? String(body.exam_date) : null;
+  if (exam && !isDate(exam)) throw new HttpError(400, 'Fecha de examen no válida');
+  const hours = Math.min(12, Math.max(0.5, Number(body.hours_per_day) || 3));
+  const includeMath = body.include_math === false ? 0 : 1;
+  const old = await db.prepare('SELECT start_date FROM study_profiles WHERE user_id = ?').get(user.id);
+  const today = new Date().toISOString().slice(0, 10);
+  const start = body.reset_plan || !old ? today : old.start_date;
+  await db.prepare(`INSERT INTO study_profiles (user_id, role, career, exam_date, start_date, hours_per_day, include_math, created_at, updated_at)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+    ON CONFLICT(user_id) DO UPDATE SET role = excluded.role, career = excluded.career, exam_date = excluded.exam_date,
+      start_date = excluded.start_date, hours_per_day = excluded.hours_per_day, include_math = excluded.include_math, updated_at = excluded.updated_at`)
+    .run(user.id, role, career, exam, start, hours, includeMath, now(), now());
+  send(res, 200, { ok: true });
+});
+
+route('POST', '/api/study/progress', async ({ user, body, res }) => {
+  if (!isTopic(body.topic_id)) throw new HttpError(400, 'Tema no válido');
+  const level = Math.min(4, Math.max(0, Math.floor(Number(body.level) || 0)));
+  await db.prepare(`INSERT INTO study_progress (user_id, topic_id, level_read, updated_at) VALUES (?, ?, ?, ?)
+    ON CONFLICT(user_id, topic_id) DO UPDATE SET level_read = MAX(level_read, excluded.level_read), updated_at = excluded.updated_at`)
+    .run(user.id, body.topic_id, level, now());
+  send(res, 200, { ok: true });
+});
+
+route('POST', '/api/study/attempt', async ({ user, body, res }) => {
+  const topic = String(body.topic_id || '');
+  if (!isTopic(topic)) throw new HttpError(400, 'Tema no válido');
+  const score = Number(body.score), total = Number(body.total);
+  if (!(total > 0) || !(score >= 0) || score > total) throw new HttpError(400, 'Puntaje no válido');
+  const detail = body.detail ? JSON.stringify(body.detail).slice(0, 20000) : null;
+  await db.prepare('INSERT INTO quiz_attempts (user_id, topic_id, score, total, detail, created_at) VALUES (?, ?, ?, ?, ?, ?)')
+    .run(user.id, topic, score, total, detail, now());
+  if (topic !== 'simulacro') {
+    const pct = Math.round((score / total) * 100);
+    await db.prepare(`INSERT INTO study_progress (user_id, topic_id, best_score, last_score, attempts, completed, updated_at)
+      VALUES (?, ?, ?, ?, 1, ?, ?)
+      ON CONFLICT(user_id, topic_id) DO UPDATE SET best_score = MAX(COALESCE(best_score, 0), excluded.best_score),
+        last_score = excluded.last_score, attempts = attempts + 1, completed = MAX(completed, excluded.completed), updated_at = excluded.updated_at`)
+      .run(user.id, topic, pct, pct, pct >= 70 ? 1 : 0, now());
+  }
+  send(res, 201, { ok: true });
 });
 
 // ---------- servidor ----------
