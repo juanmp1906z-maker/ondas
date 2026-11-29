@@ -1,0 +1,18 @@
+{
+  "name": "ondas",
+  "version": "1.0.0",
+  "description": "Ondas — red social completa (Node.js + SQLite, sin dependencias)",
+  "main": "server.js",
+  "private": true,
+  "engines": {
+    "node": ">=22.5"
+  },
+  "scripts": {
+    "start": "node --no-warnings server.js",
+    "dev": "node --no-warnings --watch server.js",
+    "reset": "node -e \"require('fs').rmSync('data',{recursive:true,force:true});require('fs').rmSync('uploads',{recursive:true,force:true})\""
+  },
+  "dependencies": {
+    "@libsql/client": "^0.18.0"
+  }
+}

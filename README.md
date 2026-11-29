@@ -1,0 +1,74 @@
+# Ondas — red social
+
+Red social completa hecha con Node.js. La base de datos es **Turso** (libSQL, compatible con SQLite, con plan gratuito en la nube). Si no configuras Turso, usa un archivo local (`data/ondas.db`) con el mismo código.
+
+## Arrancar
+
+```powershell
+npm install
+npm start
+```
+
+## Conectar la base de datos gratis en la nube (Turso)
+
+1. Crea una cuenta gratuita en https://turso.tech (puedes entrar con GitHub).
+2. En el panel, crea una base de datos (por ejemplo `ondas`) y elige la región más cercana.
+3. Copia la **URL** de la base de datos (empieza por `libsql://`).
+4. Crea un **token** de acceso para esa base de datos y cópialo.
+5. Copia `.env.example` como `.env` y pega los dos valores:
+   ```
+   TURSO_DATABASE_URL=libsql://ondas-tu-usuario.turso.io
+   TURSO_AUTH_TOKEN=eyJ...
+   ```
+6. Reinicia con `npm start`. En la consola verás `Base de datos: Turso (nube)`. Las tablas y los datos de ejemplo se crean solos la primera vez.
+
+El archivo `.env` no se debe compartir ni subir a GitHub (ya está en `.gitignore`).
+
+## Publicar en internet (Render, gratis)
+
+1. Sube este proyecto a un repositorio de GitHub (el `.env` no se sube).
+2. Entra en https://render.com con tu cuenta de GitHub.
+3. **New → Blueprint**, elige el repositorio. Render lee `render.yaml`.
+4. Cuando lo pida, pega `TURSO_DATABASE_URL` y `TURSO_AUTH_TOKEN` (los mismos del `.env`).
+5. Al terminar tendrás un enlace tipo `https://ondas-xxxx.onrender.com`. Cada `git push` vuelve a publicar.
+
+En el plan gratuito el servidor se duerme tras 15 min sin visitas: la primera visita después tarda ~1 minuto en cargar.
+Las imágenes se guardan en Turso, así que no se pierden al reiniciar.
+
+## Seguridad del inicio de sesión
+
+- Contraseñas cifradas con scrypt y sal única; comparación en tiempo constante
+- Sesión en cookie `HttpOnly` + `SameSite=Lax`, caduca a los 30 días; cambiar la contraseña cierra las demás sesiones
+- Límite de intentos de inicio de sesión y registro por IP
+- Registro: mínimo 8 caracteres con letras y números, confirmación de contraseña, comprobación en vivo de si el usuario está libre e indicador de seguridad de la contraseña
+Abre http://localhost:3000 e inicia sesión con la cuenta demo (**demo** / **demo1234**), o crea tu propia cuenta.
+Todas las cuentas de ejemplo (lucia, mateo, valen, diego, sofia, demo) usan la contraseña `demo1234`.
+
+- `npm run dev`: reinicia el servidor solo cuando cambias el código.
+- `npm run reset`: borra la base de datos y las imágenes subidas (con el servidor apagado). Al arrancar de nuevo se vuelven a crear los datos de ejemplo.
+
+## Funciones
+
+- Registro, inicio de sesión y cierre de sesión (contraseñas cifradas con scrypt, sesión en cookie HttpOnly)
+- Feed con pestañas **Siguiendo** y **Para ti**, con paginación
+- Publicaciones con texto (hasta 500 caracteres), imagen, emojis, #hashtags, @menciones y enlaces
+- Me gusta, comentarios, guardados, compartir o copiar enlace, borrar tus publicaciones
+- Perfiles con foto, portada, biografía, ubicación y web; pestañas de publicaciones, fotos y me gusta
+- Seguir y dejar de seguir, con listas de seguidores y seguidos
+- Explorar: populares, búsqueda de personas y publicaciones, hashtags
+- Tendencias y sugerencias de a quién seguir
+- Notificaciones (me gusta, comentarios, seguidores, menciones) con contador
+- Mensajes directos que se actualizan solos cada 3 segundos
+- Ajustes: tema claro, oscuro o del sistema, y cambio de contraseña
+- Diseño adaptable a móvil (barra inferior y botón flotante para publicar)
+
+## Estructura
+
+```
+server.js          API REST, base de datos y datos de ejemplo
+public/index.html  página base
+public/styles.css  diseño (variables de color, modo oscuro, adaptable)
+public/app.js      aplicación de una sola página (rutas con #)
+data/ondas.db      base de datos SQLite (se crea sola)
+uploads/           imágenes subidas
+```

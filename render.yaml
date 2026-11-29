@@ -1,0 +1,16 @@
+# Despliegue en Render (https://render.com) — plan gratuito
+services:
+  - type: web
+    name: ondas
+    runtime: node
+    plan: free
+    buildCommand: npm install
+    startCommand: npm start
+    healthCheckPath: /healthz
+    envVars:
+      - key: TURSO_DATABASE_URL
+        sync: false   # Render te pedirá el valor al crear el servicio
+      - key: TURSO_AUTH_TOKEN
+        sync: false
+      - key: SEED_DEMO
+        value: "true"
