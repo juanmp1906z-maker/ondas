@@ -104,6 +104,11 @@ CREATE TABLE IF NOT EXISTS images (
   data BLOB NOT NULL,
   created_at INTEGER NOT NULL
 );
+CREATE TABLE IF NOT EXISTS app_config (
+  key TEXT PRIMARY KEY,
+  value TEXT NOT NULL,
+  updated_at INTEGER NOT NULL
+);
 CREATE TABLE IF NOT EXISTS study_profiles (
   user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
   role TEXT NOT NULL,
@@ -666,8 +671,26 @@ route('POST', '/api/study/attempt', async ({ user, body, res }) => {
 
 // ---------- Juegos: intermediario de IA para "Fragmentos del Alba" ----------
 // El juego ya no lleva claves: envía "srv:GRUPO:n" y aquí se cambia por la clave real guardada en ALBA_KEYS (.env).
+// Origen de las claves: variable ALBA_KEYS (si existe se copia a la base de datos) o, si no, la tabla app_config de Turso.
 let ALBA = {};
 try { ALBA = JSON.parse(process.env.ALBA_KEYS || '{}'); } catch { console.error('ALBA_KEYS no es un JSON válido'); }
+let albaCargado = 0;
+async function sincronizarClavesJuego() {
+  try {
+    if (Object.keys(ALBA).length) {
+      await db.prepare(`INSERT INTO app_config (key, value, updated_at) VALUES ('ALBA_KEYS', ?, ?)
+        ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at`).run(JSON.stringify(ALBA), now());
+    } else {
+      const row = await db.prepare("SELECT value FROM app_config WHERE key = 'ALBA_KEYS'").get();
+      if (row) ALBA = JSON.parse(row.value);
+    }
+    albaCargado = now();
+  } catch (e) { console.error('No se pudieron cargar las claves del juego:', e.message); }
+}
+async function clavesJuego() {
+  if (!Object.keys(ALBA).length && now() - albaCargado > 60e3) await sincronizarClavesJuego();
+  return ALBA;
+}
 const juegoHits = new Map();
 function juegoLimit(userId, kind, max) {
   const id = `${kind}:${userId}`, t = now();
@@ -699,6 +722,7 @@ route('POST', '/api/juego/ia', async ({ user, body, res }) => {
   const prov = body.prov, model = String(body.model || '');
   if (!['groq', 'gemini'].includes(prov) || !/^[a-z0-9./_-]{3,60}$/i.test(model)) throw new HttpError(400, 'Petición no válida');
   if (JSON.stringify(body.payload || {}).length > 200000) throw new HttpError(413, 'Petición demasiado grande');
+  await clavesJuego();
   const key = claveJuego(body.key, prov);
   const ac = new AbortController(), to = setTimeout(() => ac.abort(), 45000);
   try {
@@ -716,6 +740,7 @@ route('POST', '/api/juego/ia', async ({ user, body, res }) => {
 
 async function hojaJuego(req, res, user, body, query) {
   juegoLimit(user.id, 'sheet', 40);
+  await clavesJuego();
   if (!ALBA.SHEET) throw new HttpError(503, 'La hoja del juego no está configurada');
   const url = new URL(ALBA.SHEET);
   for (const [k, v] of query) url.searchParams.set(k, v);
@@ -836,6 +861,7 @@ async function seed() {
   try {
     await client.executeMultiple(SCHEMA);
     await seed();
+    await sincronizarClavesJuego();
     await db.prepare('DELETE FROM sessions WHERE created_at < ?').run(now() - SESSION_DAYS * 86400e3);
   } catch (e) {
     console.error('\n❌ No se pudo conectar con la base de datos:', e.message);
