@@ -422,6 +422,7 @@ select.input { appearance: auto; }
 .q { margin-bottom: 12px; }
 .card.q + .card.q { margin-top: 0; }
 .q-head { display: flex; gap: 12px; }
+.q-fuente { display: inline-block; font-size: 12px; font-weight: 700; color: var(--accent); background: var(--accent-soft); padding: 3px 10px; border-radius: 999px; margin-bottom: 10px; }
 .q-num { width: 28px; height: 28px; border-radius: 8px; background: var(--accent-soft); color: var(--accent); font-weight: 800; display: grid; place-items: center; flex: none; font-size: 13px; }
 .q-text { flex: 1; min-width: 0; font-weight: 600; }
 .q-text p { margin: 2px 0 6px; }

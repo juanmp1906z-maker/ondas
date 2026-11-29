@@ -39,6 +39,8 @@ const LIBROS = {
   uleam: { titulo: 'Instructivo de la evaluación de ingreso ULEAM', fuente: 'ULEAM, Dirección de Admisión', materia: 'adm', mb: 0.7, url: 'https://admision.uleam.edu.ec/wp-content/uploads/2025/01/Instructivo_para_la_evaluacion_de_Ingreso_a_la_Uleam-1.pdf', desc: 'Estructura oficial del examen, ejemplos de preguntas y temario por asignatura.' },
   unlrn: { titulo: 'Guía de Razonamiento Numérico', fuente: 'Universidad Nacional de Loja', materia: 'adm', mb: 0.7, url: 'https://unl.edu.ec/sites/default/files/temarios/2024-07/Gu%C3%ADa%20Razonamiento%20Num%C3%A9rico.pdf', desc: 'Guía de preparación para pruebas de admisión.' },
   unlac: { titulo: 'Guía de Atención y Concentración', fuente: 'Universidad Nacional de Loja', materia: 'adm', mb: 0.8, url: 'https://unl.edu.ec/sites/default/files/temarios/2024-07/Gu%C3%ADa%20Razonamiento%20Atenci%C3%B3n%20y%20Concentraci%C3%B3n.pdf', desc: 'Series, patrones y ejercicios de atención.' },
+  espol2011: { titulo: 'Examen de admisión de Biología ESPOL (dic. 2011)', fuente: 'ESPOL · repositorio institucional DSpace', materia: 'adm', mb: 0.5, url: 'https://www.dspace.espol.edu.ec/bitstream/123456789/19354/1/Biologia%20v0.pdf', desc: 'Examen real publicado por ESPOL: 60 preguntas de opción múltiple y 10 de verdadero o falso. Usado en "Preguntas de exámenes oficiales".' },
+  uniandes: { titulo: 'Guía de admisión Medicina UNIANDES', fuente: 'Universidad Regional Autónoma de los Andes · derechos reservados', materia: 'adm', mb: 14, url: 'https://medicina.uniandes.edu.ec/wp-content/uploads/2026/06/GUIA-PRUEBA-DE-APTITUD-ACADEMICA-MEDICINA-UNIANDES.pdf', desc: 'Banco temático, modelos de preguntas y simulacro para Medicina. Solo enlace: su contenido no puede reproducirse.' },
   espol: { titulo: 'Guía del examen de ingreso ESPOL 2026', fuente: 'ESPOL', materia: 'adm', mb: 6.2, url: 'https://www.espol.edu.ec/es/admision/sites/default/files/2026/1P2026/espol_guia_examen_de_ingreso_2026.pdf', desc: 'Otra universidad pública: útil para practicar razonamiento.' },
   curr25: { titulo: 'Currículo priorizado de Bachillerato (2025)', fuente: 'Ministerio de Educación', materia: 'adm', mb: 13, url: `${MIN}/2025/08/Curriculo-Priorizado-Bachillerato.pdf`, desc: 'Destrezas y contenidos oficiales vigentes del bachillerato.' },
   lt_conceptos: { titulo: 'Conceptos en Biología', fuente: 'OpenStax en LibreTexts Español · CC BY 4.0', materia: 'bio', web: true, url: `${LT}/Biologia/Biologia_introductoria_y_general/Libro%3A_Conceptos_en_Biolog%C3%ADa_(OpenStax)`, desc: 'Biología general en línea: célula, genética, evolución, diversidad y ecología.' },
@@ -51,20 +53,23 @@ const LIBROS = {
 };
 const enlaceLibro = (id, pdf) => { const L = LIBROS[id]; return L ? L.url + (pdf && !L.web ? `#page=${pdf}` : '') : '#'; };
 
-const ESTUDIO_FILES = ['razonamiento-verbal', 'razonamiento-numerico', 'biologia-1', 'biologia-2', 'quimica-1', 'quimica-2', 'matematica', 'ampliaciones'];
+const ESTUDIO_FILES = ['razonamiento-verbal', 'razonamiento-numerico', 'biologia-1', 'biologia-2', 'quimica-1', 'quimica-2', 'matematica', 'ampliaciones', 'examenes'];
 function aplicarAmpliaciones(temas) {
   const A = window.ESTUDIO_AMPLIACIONES || {};
+  const oficiales = window.ESTUDIO_OFICIALES || [];
   for (const t of temas) {
-    const a = A[t.id];
-    if (!a || t._ampliado) continue;
+    if (t._ampliado) continue;
+    const a = A[t.id] || {};
     if (a.detallado) t.niveles.detallado += '\n' + a.detallado;
     if (a.muy) t.niveles.muy += '\n' + a.muy;
     if (a.quiz) t.quiz = t.quiz.concat(a.quiz);
+    t.quiz = t.quiz.concat(oficiales.filter(q => q.tema === t.id));
     t.lecturas = a.lecturas || [];
     t._ampliado = true;
   }
   return temas;
 }
+const nombreFuente = f => (window.ESTUDIO_FUENTES || {})[f] || f;
 let estudioPromise = null;
 function loadEstudio() {
   if (!estudioPromise) {
@@ -237,6 +242,7 @@ views.estudio = async (view, q, parts) => {
   if (sub === 'm' && MATERIAS[arg]) return renderMateria(view, temas, arg);
   if (sub === 't' && arg) return renderTema(view, temas, arg, q);
   if (sub === 'quiz' && arg) return renderQuiz(view, temas, arg);
+  if (sub === 'oficiales') return renderQuiz(view, temas, 'oficiales', q.get('m'));
   if (sub === 'simulacro') return renderSimulacro(view, temas);
   return renderDashboard(view, temas);
 };
@@ -302,7 +308,7 @@ function renderDashboard(view, temas) {
   const pctTotal = activos.length ? Math.round((hechos / activos.length) * 100) : 0;
   const estimado = puntajeEstimado(temas);
   const sims = S.attempts.filter(a => a.topic_id === 'simulacro');
-  const nombreTema = id => temas.find(t => t.id === id)?.titulo || id;
+  const nombreTema = id => id === 'oficiales' ? '📋 Preguntas de exámenes oficiales' : temas.find(t => t.id === id)?.titulo || id;
 
   view.innerHTML = `
     <div class="page-head"><h1>Estudiar</h1><span class="spacer"></span><a class="btn btn-sm" href="#/estudio/biblioteca">📚 Biblioteca</a><a class="btn btn-sm" href="#/estudio/perfil">${icon('settings', 'sm')} Perfil</a></div>
@@ -334,6 +340,11 @@ function renderDashboard(view, temas) {
         ${barra(ts.length ? (ok / ts.length) * 100 : 0, M.color)}
         <div class="small muted">${ok}/${ts.length} temas${media !== null ? ` · promedio ${media}%` : ''}</div></a>`;
     }).join('')}</div>
+    <div class="card card-pad sim-card" style="margin-top:14px">
+      <div><h3 class="section-title" style="margin:0 0 4px">📋 Preguntas de exámenes oficiales</h3>
+        <div class="muted small">${(window.ESTUDIO_OFICIALES || []).length} preguntas publicadas por las instituciones: los ejemplos oficiales del instructivo de la ULEAM y un examen de admisión de Biología de la ESPOL.</div></div>
+      <a class="btn btn-dark" href="#/estudio/oficiales">Practicar</a>
+    </div>
     <div class="card card-pad sim-card" style="margin-top:14px">
       <div><h3 class="section-title" style="margin:0 0 4px">⏱️ Simulacro completo</h3>
         <div class="muted small">80 preguntas como el examen real: 10 verbal, 10 numérico, 30 Biología, 30 Química · 120 minutos · sobre 1000 puntos.</div></div>
@@ -455,11 +466,13 @@ function renderBiblioteca(view, temas) {
 
 // ---------- preguntas (cuestionario y simulacro) ----------
 function prepararPregunta(qq, materia) {
-  const orden = shuffle(qq.o.map((_, i) => i));
-  return { p: qq.p, o: orden.map(i => qq.o[i]), r: orden.indexOf(qq.r), e: qq.e, materia };
+  // Las preguntas oficiales conservan el orden de opciones del original; Verdadero/Falso tampoco se mezcla.
+  const orden = qq.fuente || qq.o.length < 3 ? qq.o.map((_, i) => i) : shuffle(qq.o.map((_, i) => i));
+  return { p: qq.p, o: orden.map(i => qq.o[i]), r: orden.indexOf(qq.r), e: qq.e, materia, fuente: qq.fuente };
 }
 function preguntaHtml(pq, i) {
   return `<div class="q card card-pad" data-q="${i}">
+    ${pq.fuente ? `<div class="q-fuente">📋 ${esc(nombreFuente(pq.fuente))}</div>` : ''}
     <div class="q-head"><span class="q-num">${i + 1}</span><div class="q-text">${md(pq.p)}</div></div>
     <div class="q-opts">${pq.o.map((o, j) => `<label class="q-opt"><input type="radio" name="q${i}" value="${j}"><span class="q-letter">${'abcde'[j]}</span><span>${mdInline(esc(o))}</span></label>`).join('')}</div>
     <div class="q-exp" hidden></div></div>`;
@@ -482,13 +495,22 @@ function corregir(root, preguntas) {
   return { ok, res };
 }
 
-function renderQuiz(view, temas, id) {
-  const t = temas.find(x => x.id === id);
+function renderQuiz(view, temas, id, filtroMateria) {
+  let t = temas.find(x => x.id === id);
+  if (id === 'oficiales') {
+    const materiaDe = q => q.tema.split('-')[0];
+    const todas = (window.ESTUDIO_OFICIALES || []).filter(q => !filtroMateria || materiaDe(q) === filtroMateria);
+    t = { id: 'oficiales', titulo: 'Preguntas de exámenes oficiales', materia: null, quiz: todas.map(q => ({ ...q, _m: materiaDe(q) })) };
+  }
   if (!t) { view.innerHTML = `<div class="card">${emptyState('x', 'Tema no encontrado')}</div>`; return; }
   const M = MATERIAS[t.materia];
-  const preguntas = shuffle(t.quiz).map(qq => prepararPregunta(qq, t.materia));
-  view.innerHTML = `${headEstudio(`📝 ${esc(t.titulo)}`, `#/estudio/t/${t.id}`)}
-    <div class="callout note" style="margin-bottom:14px">${M.emoji} ${M.nombre} · ${preguntas.length} preguntas · Necesitas 70% para aprobar el tema.</div>
+  const preguntas = shuffle(t.quiz).map(qq => prepararPregunta(qq, qq._m || t.materia));
+  const filtros = id === 'oficiales' ? `<div class="tabs" style="display:inline-flex;margin-bottom:12px;flex-wrap:wrap">${[['', 'Todas'], ['rv', '📖 Verbal'], ['rn', '🔢 Numérico'], ['bio', '🧬 Biología'], ['qui', '⚗️ Química']].map(([k, l]) =>
+    `<a class="tab ${(filtroMateria || '') === k ? 'active' : ''}" href="#/estudio/oficiales${k ? '?m=' + k : ''}">${l}</a>`).join('')}</div>` : '';
+  view.innerHTML = `${headEstudio(`📝 ${esc(t.titulo)}`, id === 'oficiales' ? '#/estudio' : `#/estudio/t/${t.id}`)}
+    ${filtros}
+    <div class="callout note" style="margin-bottom:14px">${M ? `${M.emoji} ${M.nombre} · ${preguntas.length} preguntas · Necesitas 70% para aprobar el tema.` :
+      `${preguntas.length} preguntas tomadas de documentos oficiales: los <b>ejemplos del instructivo de la ULEAM</b> (versiones 2024-2026) y el <b>examen de admisión de Biología de la ESPOL (2011)</b>, publicado en su repositorio. Las explicaciones son de Ondas. No se usan "preguntas filtradas": el instructivo de la ULEAM lo prohíbe.`}</div>
     <form id="quiz-form">${preguntas.map(preguntaHtml).join('')}
       <div class="card card-pad sticky-submit"><span class="muted small" id="quiz-count">0/${preguntas.length} respondidas</span><span class="spacer"></span><button class="btn btn-primary" type="submit">Calificar</button></div>
     </form><div id="quiz-result"></div>`;
@@ -501,10 +523,10 @@ function renderQuiz(view, temas, id) {
     const { ok } = corregir(form, preguntas);
     $('.sticky-submit', form).remove();
     const pct = Math.round((ok / preguntas.length) * 100);
-    const ts = temasDe(temas, t.materia), next = ts[ts.indexOf(t) + 1];
+    const ts = t.materia ? temasDe(temas, t.materia) : [], next = ts[ts.indexOf(t) + 1];
     $('#quiz-result', view).innerHTML = `<div class="card card-pad result-card ${pct >= 70 ? 'pass' : 'fail'}">
-      <div class="result-big">${pct}%</div><div><b>${ok} de ${preguntas.length} correctas</b> · ${pct >= 70 ? '¡Tema aprobado! 🎉' : 'Aún no apruebas: repasa el nivel detallado y vuelve a intentarlo.'}</div>
-      <div class="row" style="margin-top:12px;justify-content:center;flex-wrap:wrap"><a class="btn" href="#/estudio/t/${t.id}?n=3">Repasar tema</a>
+      <div class="result-big">${pct}%</div><div><b>${ok} de ${preguntas.length} correctas</b> · ${!t.materia ? (pct >= 70 ? '¡Muy bien! 🎉' : 'Revisa abajo la explicación de cada pregunta y repasa esos temas.') : pct >= 70 ? '¡Tema aprobado! 🎉' : 'Aún no apruebas: repasa el nivel detallado y vuelve a intentarlo.'}</div>
+      <div class="row" style="margin-top:12px;justify-content:center;flex-wrap:wrap">${t.materia ? `<a class="btn" href="#/estudio/t/${t.id}?n=3">Repasar tema</a>` : ''}
         <button class="btn" id="quiz-retry">Repetir cuestionario</button>${next ? `<a class="btn btn-primary" href="#/estudio/t/${next.id}">Siguiente tema →</a>` : `<a class="btn btn-primary" href="#/estudio">Volver al panel</a>`}</div></div>`;
     $('#quiz-retry', view).onclick = () => router();
     $('#quiz-result', view).scrollIntoView({ behavior: 'smooth', block: 'center' });

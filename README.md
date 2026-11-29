@@ -36,6 +36,7 @@ Sección **Estudiar** (menú lateral) para preparar la evaluación de ingreso de
 - **Simulacro**: 80 preguntas (10 RV, 10 RN, 30 Biología, 30 Química), 120 minutos, puntaje sobre 1000 (11 y 13 puntos por pregunta, como el examen real).
 - **Progreso** guardado en la base de datos: niveles leídos, mejores notas, intentos y puntaje estimado.
 
+- **Preguntas de exámenes oficiales** (`#/estudio/oficiales`, `public/estudio/examenes.js`): 63 preguntas publicadas por las propias instituciones — los 21 ejemplos oficiales del instructivo ULEAM (2024-2026) y 42 del examen de admisión de Biología de ESPOL (2011, repositorio institucional). También se integran en los cuestionarios de cada tema y en el simulacro. No se usan "preguntas filtradas": el instructivo ULEAM prohíbe difundir el contenido del examen.
 - **Biblioteca** (`#/estudio/biblioteca`): 21 libros y guías oficiales o de licencia abierta (textos Biología 1-3 BGU y guías 2023 del Ministerio, OpenStax Química 2ed, guías de admisión ULEAM, UNL y ESPOL, libros de LibreTexts). Cada tema enlaza a las páginas exactas donde profundizar.
 - Los temas se contrastaron con esos libros (`public/estudio/ampliaciones.js`): se añadieron secciones y 34 preguntas sobre lo que los textos oficiales tratan y faltaba.
 
