@@ -92,3 +92,17 @@ public/app.js      aplicación de una sola página (rutas con #)
 data/ondas.db      base de datos SQLite (se crea sola)
 uploads/           imágenes subidas
 ```
+
+## CORPUS · Atlas 3D del cuerpo humano (Estudiar → Atlas 3D)
+
+Visor Three.js (`public/anatomia/visor.js`) con modelos anatómicos reales:
+
+- **BodyParts3D 4.0**, © The Database Center for Life Science, licencia [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)
+  (Mitsuhashi et al., 2009, https://doi.org/10.1093/nar/gkn613), a partir del empaquetado del proyecto human-atlas.
+- **Pulmones**: HuBMAP CCF 3D Reference Organs v1.2 (CC BY 4.0), alineados al árbol bronquial.
+- La glándula tiroides no está en la base de datos y se dibuja con un modelo simplificado.
+
+`public/anatomia/modelos/` contiene un paquete comprimido por sistema (posiciones cuantizadas a 16 bits, normales a 8 bits)
+y `manifiesto.json` con el nombre de cada pieza en español e inglés y la ficha a la que pertenece. Los sistemas marcados
+por defecto se descargan al abrir; arterias, venas, músculos y ojos/oído se descargan al activarlos.
+Las fichas detalladas están en `public/anatomia/fichas-*.js`.

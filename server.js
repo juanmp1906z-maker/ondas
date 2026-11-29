@@ -219,7 +219,7 @@ async function notifyMentions(text, actorId, postId) {
 
 const MIME = { '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8',
   '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.gif': 'image/gif', '.webp': 'image/webp',
-  '.svg': 'image/svg+xml', '.ico': 'image/x-icon', '.json': 'application/json' };
+  '.svg': 'image/svg+xml', '.ico': 'image/x-icon', '.json': 'application/json', '.gz': 'application/gzip' };
 const IMG_EXT = { 'image/png': '.png', 'image/jpeg': '.jpg', 'image/gif': '.gif', 'image/webp': '.webp' };
 
 class HttpError extends Error { constructor(status, msg) { super(msg); this.status = status; } }
@@ -1234,8 +1234,11 @@ function serveStatic(req, res, pathname) {
       }
       return serveStatic(req, res, '/index.html'); // SPA fallback
     }
+    // Los modelos 3D del atlas son pesados y se versionan con ?v=: se guardan en caché una semana.
+    const modelo3d = pathname.startsWith('/anatomia/modelos/');
     res.writeHead(200, { 'Content-Type': MIME[path.extname(file).toLowerCase()] || 'application/octet-stream',
-      'Cache-Control': base === UPLOAD_DIR ? 'public, max-age=31536000' : 'no-cache' });
+      'Content-Length': st.size,
+      'Cache-Control': base === UPLOAD_DIR ? 'public, max-age=31536000' : modelo3d ? 'public, max-age=604800' : 'no-cache' });
     fs.createReadStream(file).pipe(res);
   });
 }

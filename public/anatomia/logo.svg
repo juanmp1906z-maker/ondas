@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="CORPUS, atlas 3D de Ondas">
+  <defs>
+    <linearGradient id="corpus-fondo" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#7a5cff"/><stop offset=".55" stop-color="#a64bd6"/><stop offset="1" stop-color="#e8456b"/>
+    </linearGradient>
+    <radialGradient id="corpus-brillo" cx=".3" cy=".2" r=".9">
+      <stop offset="0" stop-color="#fff" stop-opacity=".35"/><stop offset=".6" stop-color="#fff" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="corpus-latido" cx=".5" cy=".5" r=".5">
+      <stop offset="0" stop-color="#ffd1dc"/><stop offset=".5" stop-color="#ff4d73"/><stop offset="1" stop-color="#ff4d73" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <rect width="64" height="64" rx="17" fill="url(#corpus-fondo)"/>
+  <rect width="64" height="64" rx="17" fill="url(#corpus-brillo)"/>
+  <!-- órbita (mitad trasera) -->
+  <path d="M7.5 41.5 A25 8 -16 0 1 56.5 27.5" fill="none" stroke="#fff" stroke-opacity=".32" stroke-width="2"/>
+  <!-- silueta humana -->
+  <circle cx="32" cy="14.2" r="5.6" fill="#fff"/>
+  <path d="M21 25.2c3-2.6 7-3.6 11-3.6s8 1 11 3.6c1.4 1.2 1.9 3 1.6 4.8L43 39.5c-.4 2.2-1.6 3.6-3.3 4.4L38 56.2c-.2 1.3-1.3 2.1-2.5 2.1h-7c-1.2 0-2.3-.8-2.5-2.1L24.3 43.9c-1.7-.8-2.9-2.2-3.3-4.4l-1.6-9.5c-.3-1.8.2-3.6 1.6-4.8z" fill="#fff" fill-opacity=".96"/>
+  <!-- columna y costillas -->
+  <path d="M32 24.6v17.8" stroke="#8b5cf6" stroke-width="1.8" stroke-linecap="round" stroke-dasharray="1.6 1.3"/>
+  <g fill="none" stroke="#b9a6ff" stroke-width="1.4" stroke-linecap="round">
+    <path d="M30.6 27.4c-3 0-5.4.9-6.6 2.4"/><path d="M33.4 27.4c3 0 5.4.9 6.6 2.4"/>
+    <path d="M30.6 30.6c-2.7 0-4.8.8-5.9 2.1"/><path d="M33.4 30.6c2.7 0 4.8.8 5.9 2.1"/>
+    <path d="M30.6 33.8c-2.3 0-4 .7-4.9 1.8"/><path d="M33.4 33.8c2.3 0 4 .7 4.9 1.8"/>
+  </g>
+  <!-- corazón latiendo -->
+  <circle cx="35.6" cy="30.4" r="5" fill="url(#corpus-latido)"/>
+  <path d="M35.6 33.4l-2.6-2.5a1.6 1.6 0 0 1 2.3-2.3l.3.3.3-.3a1.6 1.6 0 0 1 2.3 2.3z" fill="#e8204f"/>
+  <!-- órbita (mitad delantera) con su satélite -->
+  <path d="M56.5 27.5 A25 8 -16 0 1 7.5 41.5" fill="none" stroke="#fff" stroke-width="2.3" stroke-linecap="round"/>
+  <circle cx="51.8" cy="37.6" r="2.6" fill="#fff"/>
+</svg>

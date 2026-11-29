@@ -1,393 +1,454 @@
-/* Atlas 3D de anatomía de Ondas — modelo esquemático construido con Three.js.
-   Cada órgano y cada parte es una malla independiente que se puede seleccionar. */
+/* CORPUS · Atlas 3D de Ondas
+   Modelos anatómicos reales: BodyParts3D 4.0 (© The Database Center for Life Science, CC BY 4.0)
+   y pulmones de HuBMAP CCF 3D Reference Organs v1.2 (CC BY 4.0). Cada pieza es una malla seleccionable. */
 import * as THREE from '../vendor/three/three.module.min.js';
 import { OrbitControls } from '../vendor/three/OrbitControls.js';
-import { SISTEMAS, INFO, TOUR } from './datos.js';
+import { RoomEnvironment } from '../vendor/three/RoomEnvironment.js';
+import { SISTEMAS, INFO, TOUR, COLORES, LOGO } from './datos.js';
 
+const VERSION = 2;
+const BASE = '/anatomia/modelos/';
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
-const LADOS = [-1, 1]; // -1 = derecha del paciente (izquierda en pantalla), +1 = izquierda del paciente
-const TEMA_DE = { nervioso: 'bio-09', endocrino: 'bio-09', linfatico: 'bio-09', circulatorio: 'bio-08', respiratorio: 'bio-08', oseo: 'bio-08', muscular: 'bio-07', digestivo: 'bio-04', urinario: 'bio-04', reproductor: 'bio-10' };
 const escH = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const norm = s => String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
+const TEMA_DE = { nervioso: 'bio-09', endocrino: 'bio-09', linfatico: 'bio-09', corazon: 'bio-08', arterias: 'bio-08', venas: 'bio-08', respiratorio: 'bio-08', oseo: 'bio-08', muscular: 'bio-07', digestivo: 'bio-04', urinario: 'bio-04', reproductor: 'bio-10', sentidos: 'bio-09', piel: 'bio-07' };
+const INTERNOS = new Set(['corazon', 'respiratorio', 'digestivo', 'urinario', 'endocrino', 'linfatico', 'reproductor', 'nervioso', 'arterias', 'venas', 'sentidos']);
+const VISTAS = {
+  frente: { d: V(0, 0.05, 1) }, espalda: { d: V(0, 0.05, -1) }, izq: { d: V(1, 0.05, 0) }, der: { d: V(-1, 0.05, 0) }, arriba: { d: V(0, 1, 0.08) },
+};
+const REGIONES = {
+  cabeza: { c: V(0, 1.6, 0.01), r: 0.32 }, torax: { c: V(0, 1.3, 0.01), r: 0.55 }, abdomen: { c: V(0, 1.07, 0.02), r: 0.5 },
+  pelvis: { c: V(0, 0.92, 0), r: 0.45 }, brazo: { c: V(-0.25, 1.15, 0), r: 0.8 }, pierna: { c: V(-0.1, 0.5, 0), r: 1.05 }, todo: { c: V(0, 0.88, 0), r: 2.0 },
+};
 
 export function montar(root) {
   root.innerHTML = `
     <div class="ana">
       <aside class="ana-side card">
-        <div class="ana-search"><input class="input" id="ana-q" list="ana-lista" placeholder="Buscar órgano o hueso…" autocomplete="off"><datalist id="ana-lista">${Object.values(INFO).map(i => `<option value="${escH(i.n)}">`).join('')}</datalist></div>
-        <div class="ana-sys">${Object.entries(SISTEMAS).map(([k, s]) => `<label class="ana-sys-row"><input type="checkbox" data-sys="${k}" ${k === 'muscular' || k === 'reproductor' ? '' : 'checked'}><span class="ana-dot" style="background:${s.color}"></span>${escH(s.nombre)}</label>`).join('')}</div>
-        <label class="ana-slider"><span>Transparencia de la piel</span><input type="range" id="ana-piel" min="0" max="0.9" step="0.05" value="0.15"></label>
-        <div class="ana-sexo"><span class="small muted">Sistema reproductor:</span><label><input type="radio" name="ana-sexo" value="f" checked> Femenino</label><label><input type="radio" name="ana-sexo" value="m"> Masculino</label></div>
+        <div class="ana-brand">${LOGO}<div><b>CORPUS</b><span>Atlas 3D · Ondas</span></div></div>
+        <div class="ana-search">
+          <input class="input" id="ana-q" placeholder="Buscar: fémur, aorta, hipocampo…" autocomplete="off">
+          <div class="ana-results" id="ana-res" hidden></div>
+        </div>
+        <div class="ana-sec-t">Capas del cuerpo</div>
+        <div class="ana-sys">${Object.entries(SISTEMAS).map(([k, s]) => `
+          <div class="ana-sys-row" data-row="${k}">
+            <label><input type="checkbox" data-sys="${k}" ${s.defecto ? 'checked' : ''}><span class="ana-dot" style="background:${s.color}"></span><span class="ana-sys-n">${escH(s.nombre)}</span><span class="ana-load" data-load="${k}"></span></label>
+            <input type="range" class="ana-op" data-op="${k}" min="0.08" max="1" step="0.02" value="${s.op ?? 1}" title="Opacidad">
+          </div>`).join('')}</div>
+        <div class="ana-sec-t">Ir a una región</div>
+        <div class="ana-reg">${[['cabeza', 'Cabeza'], ['torax', 'Tórax'], ['abdomen', 'Abdomen'], ['pelvis', 'Pelvis'], ['brazo', 'Brazo'], ['pierna', 'Pierna']].map(([k, n]) => `<button class="chip chip-btn" data-reg="${k}">${n}</button>`).join('')}</div>
         <div class="ana-btns">
-          <button class="btn btn-sm" id="ana-xray">🩻 Rayos X</button>
-          <button class="btn btn-sm" id="ana-aislar">🔍 Aislar selección</button>
-          <button class="btn btn-sm" id="ana-reset">↺ Vista inicial</button>
+          <button class="btn btn-sm" id="ana-xray" title="Todo semitransparente (R)">🩻 Rayos X</button>
+          <button class="btn btn-sm" id="ana-ocultas" hidden>👁 Mostrar ocultas</button>
           <button class="btn btn-primary btn-sm" id="ana-tour">▶ Recorrido guiado</button>
         </div>
+        <p class="ana-cred">Modelos: <a href="https://dbarchive.biosciencedbc.jp/en/bodyparts3d/" target="_blank" rel="noopener">BodyParts3D</a>, © The Database Center for Life Science (CC BY 4.0) · Pulmones: <a href="https://humanatlas.io/3d-reference-library" target="_blank" rel="noopener">HuBMAP CCF</a> (CC BY 4.0). Modelo masculino adulto.</p>
       </aside>
-      <div class="ana-stage" id="ana-stage">
+      <div class="ana-stage" id="ana-stage" tabindex="0">
+        <div class="ana-tools">
+          <div class="ana-tgroup">${[['frente', 'Frente'], ['espalda', 'Espalda'], ['izq', 'Lado izq.'], ['der', 'Lado der.'], ['arriba', 'Arriba']].map(([k, n]) => `<button data-vista="${k}" title="Vista: ${n}">${n}</button>`).join('')}</div>
+          <div class="ana-tgroup">
+            <button data-z="1" title="Acercar (+)">＋</button><button data-z="-1" title="Alejar (−)">－</button>
+            <button id="ana-rot" title="Girar automáticamente (G)">⟳</button>
+            <button id="ana-reset" title="Vista inicial (0)">⌂</button>
+            <button id="ana-full" title="Pantalla completa">⛶</button>
+          </div>
+        </div>
         <div class="ana-tip" id="ana-tip" hidden></div>
-        <div class="ana-hint">Arrastra para girar · rueda o pellizco para acercar · clic derecho para desplazar · toca una estructura</div>
+        <div class="ana-label" id="ana-label" hidden></div>
+        <div class="ana-loading" id="ana-loading"><div class="ana-loading-in">${LOGO}<div class="ana-loading-t">Cargando el cuerpo humano…</div><div class="ana-bar"><i id="ana-bar"></i></div><div class="small" id="ana-loading-s"></div></div></div>
+        <div class="ana-hint">Arrastra: girar · Rueda/pellizco: zoom hacia el cursor · Clic derecho o 2 dedos: mover · Doble clic: enfocar · Esc: soltar</div>
         <div class="ana-tourbox" id="ana-tourbox" hidden></div>
       </div>
       <section class="ana-info card" id="ana-info"></section>
     </div>`;
-  const stage = root.querySelector('#ana-stage'), info = root.querySelector('#ana-info'), tip = root.querySelector('#ana-tip');
+  const $q = s => root.querySelector(s);
+  const stage = $q('#ana-stage'), info = $q('#ana-info'), tip = $q('#ana-tip'), label = $q('#ana-label');
 
-  // ---------- escena ----------
-  const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+  // ---------- escena y render ----------
+  const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: 'high-performance' });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
   renderer.outputColorSpace = THREE.SRGBColorSpace;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.05;
   stage.prepend(renderer.domElement);
   const scene = new THREE.Scene();
-  const camera = new THREE.PerspectiveCamera(32, 1, 0.01, 50);
-  const INICIO = { pos: V(0.9, 1.25, 2.6), target: V(0, 1.0, 0) };
+  const pmrem = new THREE.PMREMGenerator(renderer);
+  scene.environment = pmrem.fromScene(new RoomEnvironment(renderer), 0.04).texture;
+  const camera = new THREE.PerspectiveCamera(30, 1, 0.005, 30);
+  const INICIO = { target: V(0, 0.9, 0), pos: V(0.55, 1.15, 3.6) };
   camera.position.copy(INICIO.pos);
   const controls = new OrbitControls(camera, renderer.domElement);
-  controls.target.copy(INICIO.target); controls.enableDamping = true; controls.minDistance = 0.12; controls.maxDistance = 5;
-  scene.add(new THREE.HemisphereLight(0xffffff, 0x3a3550, 1.1));
-  const luz = new THREE.DirectionalLight(0xffffff, 1.4); luz.position.set(1.5, 3, 2.5); scene.add(luz);
-  const luz2 = new THREE.DirectionalLight(0xb8c4ff, 0.6); luz2.position.set(-2, 1, -2); scene.add(luz2);
-  const suelo = new THREE.Mesh(new THREE.CircleGeometry(0.7, 48), new THREE.MeshBasicMaterial({ color: 0x6d4aff, transparent: true, opacity: 0.12 }));
-  suelo.rotation.x = -Math.PI / 2; scene.add(suelo);
+  Object.assign(controls, { enableDamping: true, dampingFactor: 0.09, minDistance: 0.04, maxDistance: 6, zoomToCursor: true, screenSpacePanning: true, rotateSpeed: 0.85, zoomSpeed: 1.15, autoRotateSpeed: 1.4 });
+  controls.target.copy(INICIO.target);
+  const luzK = new THREE.DirectionalLight(0xfff4ea, 1.6); luzK.position.set(1.2, 2.6, 2.4); scene.add(luzK);
+  const luzR = new THREE.DirectionalLight(0xbfd0ff, 0.7); luzR.position.set(-2, 1.4, -2); scene.add(luzR);
+  scene.add(new THREE.HemisphereLight(0xffffff, 0x2a2440, 0.35));
+  const suelo = new THREE.Mesh(new THREE.CircleGeometry(0.55, 64), new THREE.MeshBasicMaterial({ color: 0x8c6bff, transparent: true, opacity: 0.1, depthWrite: false }));
+  suelo.rotation.x = -Math.PI / 2; suelo.position.y = -0.002; scene.add(suelo);
 
-  const grupos = {}, mallas = [];
-  for (const k of Object.keys(SISTEMAS)) { grupos[k] = new THREE.Group(); scene.add(grupos[k]); }
+  const grupos = {}, mallas = [], porFicha = {};
+  for (const k of Object.keys(SISTEMAS)) { grupos[k] = new THREE.Group(); grupos[k].visible = !!SISTEMAS[k].defecto; scene.add(grupos[k]); }
+  const opSis = Object.fromEntries(Object.entries(SISTEMAS).map(([k, s]) => [k, s.op ?? 1]));
+  const visibles = new Set(Object.keys(SISTEMAS).filter(k => SISTEMAS[k].defecto));
+  const ocultas = new Set();
+  let necesitaRender = true;
+  const pedirRender = () => { necesitaRender = true; };
 
-  // ---------- utilidades de construcción ----------
-  function mat(color, op = 1, extra = {}) {
-    return new THREE.MeshStandardMaterial({ color, roughness: 0.5, metalness: 0.02, transparent: op < 1, opacity: op, depthWrite: op >= 0.95, side: extra.side || THREE.FrontSide });
-  }
-  function reg(m, id, sys, extra = {}) {
-    m.userData = { id, sys, op: m.material.opacity, ...extra };
-    grupos[sys].add(m); mallas.push(m); return m;
-  }
-  function elip(id, sys, color, pos, r, rot, op = 1, extra) {
-    const m = new THREE.Mesh(new THREE.SphereGeometry(1, 36, 26), mat(color, op));
-    m.position.copy(pos); m.scale.set(r[0], r[1], r[2]); if (rot) m.rotation.set(rot[0], rot[1], rot[2]);
-    return reg(m, id, sys, extra);
-  }
-  function tubo(id, sys, color, pts, r, op = 1, extra) {
-    const curva = new THREE.CatmullRomCurve3(pts);
-    const m = new THREE.Mesh(new THREE.TubeGeometry(curva, Math.max(24, pts.length * 14), r, 12, false), mat(color, op));
-    reg(m, id, sys, extra);
-    for (const p of [pts[0], pts[pts.length - 1]]) { const c = new THREE.Mesh(new THREE.SphereGeometry(r, 12, 10), m.material); c.position.copy(p); reg(c, id, sys, extra); }
+  // ---------- materiales ----------
+  const tono = new THREE.Color();
+  function material(k, s, i) {
+    const c = COLORES[k] || SISTEMAS[s]?.color || '#cccccc';
+    const def = typeof c === 'string' ? { c } : c;
+    tono.set(def.c);
+    if (def.var) { const hsl = {}; tono.getHSL(hsl); tono.setHSL(hsl.h, hsl.s, Math.min(0.9, Math.max(0.08, hsl.l + ((i * 37) % 11 - 5) * def.var))); }
+    const m = new THREE.MeshPhysicalMaterial({
+      color: tono.clone(), roughness: def.r ?? 0.5, metalness: 0, clearcoat: def.cc ?? 0.25, clearcoatRoughness: 0.35,
+      sheen: def.sh ?? 0, sheenColor: new THREE.Color(0xffffff), sheenRoughness: 0.6, envMapIntensity: 0.9,
+      side: s === 'piel' || def.ds ? THREE.DoubleSide : THREE.FrontSide,
+    });
+    m.userData.op = def.op ?? 1;
     return m;
   }
-  function cil(id, sys, color, a, b, r1, r2 = r1, op = 1, extra) {
-    const dir = V(0, 0, 0).subVectors(b, a), len = dir.length();
-    const m = new THREE.Mesh(new THREE.CylinderGeometry(r2, r1, len, 18), mat(color, op));
-    m.position.copy(a).add(b).multiplyScalar(0.5); m.quaternion.setFromUnitVectors(V(0, 1, 0), dir.normalize());
-    return reg(m, id, sys, extra);
-  }
-  const lado = (s, v) => V(s * v.x, v.y, v.z);
 
-  // ---------- PIEL (silueta translúcida) ----------
-  const PIEL = '#f1c7a8';
-  const pielMat = () => { const m = mat(PIEL, 0.15, { side: THREE.DoubleSide }); m.depthWrite = false; return m; };
-  const pieles = [];
-  const piel = (geo, pos, scale, quat) => { const m = new THREE.Mesh(geo, pielMat()); m.position.copy(pos); if (scale) m.scale.copy(scale); if (quat) m.quaternion.copy(quat); m.renderOrder = 10; reg(m, 'piel', 'piel'); pieles.push(m); return m; };
-  piel(new THREE.SphereGeometry(1, 40, 30), V(0, 1.625, 0.005), V(0.097, 0.118, 0.112));
-  piel(new THREE.CylinderGeometry(0.052, 0.058, 0.12, 24), V(0, 1.5, 0));
-  const torso = new THREE.LatheGeometry([[0.0, 0.84], [0.13, 0.85], [0.17, 0.91], [0.165, 1.0], [0.148, 1.08], [0.162, 1.2], [0.19, 1.32], [0.205, 1.4], [0.17, 1.455], [0.07, 1.49], [0.0, 1.5]].map(([r, y]) => new THREE.Vector2(r, y)), 48);
-  piel(torso, V(0, 0, 0), V(1, 1, 0.62));
-  const extremidad = (a, b, r1, r2) => { const d = V(0, 0, 0).subVectors(b, a); const q = new THREE.Quaternion().setFromUnitVectors(V(0, 1, 0), d.clone().normalize()); piel(new THREE.CylinderGeometry(r2, r1, d.length(), 20), a.clone().add(b).multiplyScalar(0.5), null, q); piel(new THREE.SphereGeometry(Math.max(r1, r2), 18, 14), b); };
-  const BR = s => ({ S: V(s * 0.2, 1.41, 0), E: V(s * 0.25, 1.12, -0.01), W: V(s * 0.275, 0.86, 0.03), H: V(s * 0.285, 0.79, 0.04) });
-  const PI = s => ({ P: V(s * 0.09, 0.89, 0), K: V(s * 0.1, 0.49, 0.005), A: V(s * 0.1, 0.08, -0.005), F: V(s * 0.1, 0.03, 0.05) });
-  for (const s of LADOS) {
-    const b = BR(s), p = PI(s);
-    extremidad(b.S, b.E, 0.048, 0.04); extremidad(b.E, b.W, 0.04, 0.03);
-    piel(new THREE.SphereGeometry(1, 18, 14), b.H, V(0.032, 0.065, 0.016));
-    extremidad(p.P, p.K, 0.08, 0.055); extremidad(p.K, p.A, 0.052, 0.035);
-    piel(new THREE.SphereGeometry(1, 18, 14), p.F, V(0.042, 0.03, 0.11));
+  // ---------- carga de los paquetes por sistema ----------
+  let manifiesto = null;
+  const estado = {}; // sis -> 'cargando' | 'listo' | 'error'
+  const barra = $q('#ana-bar'), cargaS = $q('#ana-loading-s'), cargaBox = $q('#ana-loading');
+  async function leerPaquete(sis, alProgreso) {
+    const r = await fetch(`${BASE}${sis}.bin.gz?v=${VERSION}`);
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    const total = manifiesto.sistemas[sis].gz;
+    let leidos = 0;
+    const contador = new TransformStream({ transform(ch, ctl) { leidos += ch.byteLength; alProgreso(Math.min(1, leidos / total)); ctl.enqueue(ch); } });
+    // Si el servidor ya lo descomprimió (Content-Encoding), los bytes no empiezan con la firma gzip.
+    const crudo = r.body.pipeThrough(contador);
+    const [a, b] = crudo.tee();
+    const lector = a.getReader(); const primero = await lector.read(); lector.cancel().catch(() => {});
+    const esGz = primero.value && primero.value[0] === 0x1f && primero.value[1] === 0x8b;
+    const flujo = esGz ? b.pipeThrough(new DecompressionStream('gzip')) : b;
+    return new Uint8Array(await new Response(flujo).arrayBuffer());
   }
-
-  // ---------- SISTEMA ÓSEO ----------
-  const HUESO = '#ece3cf';
-  elip('craneo', 'oseo', HUESO, V(0, 1.645, 0), [0.088, 0.1, 0.106], null, 0.32);
-  { const m = new THREE.Mesh(new THREE.TorusGeometry(0.05, 0.011, 10, 28, Math.PI), mat(HUESO)); m.position.set(0, 1.575, 0.02); m.rotation.set(Math.PI / 2 + 0.25, 0, Math.PI); reg(m, 'mandibula', 'oseo'); }
-  const vert = (id, y0, y1, n, r) => { for (let i = 0; i < n; i++) { const y = y0 + (y1 - y0) * (i / (n - 1)); const m = new THREE.Mesh(new THREE.TorusGeometry(r, r * 0.45, 8, 18), mat(HUESO)); m.position.set(0, y, -0.075 - (id === 'toracicas' ? 0.008 * Math.sin((i / (n - 1)) * Math.PI) : 0)); m.rotation.x = Math.PI / 2; reg(m, id, 'oseo'); } };
-  vert('cervicales', 1.47, 1.555, 7, 0.012); vert('toracicas', 1.13, 1.455, 12, 0.014); vert('lumbares', 0.95, 1.11, 5, 0.017);
-  { const m = new THREE.Mesh(new THREE.ConeGeometry(0.035, 0.09, 16), mat(HUESO)); m.position.set(0, 0.875, -0.07); m.rotation.x = Math.PI + 0.3; reg(m, 'sacro', 'oseo'); }
-  for (let i = 0; i < 12; i++) {
-    const y = 1.425 - i * 0.022, a = 0.1 + 0.05 * Math.sin(Math.min(1, (i + 1) / 7) * Math.PI / 2), b = 0.085 + 0.01 * Math.sin(i / 11 * Math.PI);
-    const fin = i < 7 ? Math.PI / 2 * 0.86 : i < 10 ? Math.PI / 2 * 0.6 : 0.1;
-    for (const s of LADOS) {
-      const pts = []; for (let k = 0; k <= 16; k++) { const f = -Math.PI / 2 + (fin + Math.PI / 2) * (k / 16); pts.push(V(s * a * Math.cos(f), y - 0.035 * (k / 16), 0.005 + b * Math.sin(f))); }
-      tubo('costillas', 'oseo', HUESO, pts, 0.0045);
+  function construir(sis, buf) {
+    const dv = buf.buffer;
+    const gr = grupos[sis];
+    manifiesto.partes.forEach((p, i) => {
+      if (p[0] !== sis) return;
+      const [, k, es, en, o, v, t, b] = p;
+      const q = new Uint16Array(dv, buf.byteOffset + o, v * 3);
+      const pos = new Float32Array(v * 3);
+      for (let j = 0; j < v * 3; j += 3) for (let a = 0; a < 3; a++) pos[j + a] = b[a] + (q[j + a] / 65535) * (b[a + 3] - b[a]);
+      const o2 = o + ((v * 6 + 3) & ~3);
+      const nrm = new Int8Array(dv, buf.byteOffset + o2, v * 3);
+      const o3 = o2 + ((v * 3 + 3) & ~3);
+      const idx = new Uint16Array(dv, buf.byteOffset + o3, t);
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+      g.setAttribute('normal', new THREE.BufferAttribute(new Int8Array(nrm), 3, true));
+      g.setIndex(new THREE.BufferAttribute(new Uint16Array(idx), 1));
+      g.computeBoundingSphere();
+      const m = new THREE.Mesh(g, material(k, sis, i));
+      m.userData = { i, k, s: sis, es, en };
+      if (sis === 'piel') m.renderOrder = 10;
+      gr.add(m); mallas.push(m); (porFicha[k] = porFicha[k] || []).push(m);
+    });
+    if (sis === 'endocrino') agregarTiroides();
+  }
+  // La base de datos no trae la glándula tiroides: se modela aparte con su forma de mariposa sobre la tráquea.
+  function agregarTiroides() {
+    const mt = material('tiroides', 'endocrino', 0);
+    const lobulo = (sx) => { const g = new THREE.SphereGeometry(1, 28, 20); const m = new THREE.Mesh(g, mt.clone()); m.scale.set(0.0085, 0.021, 0.0095); m.position.set(sx * 0.0155, 1.425, 0.004); m.rotation.z = sx * -0.18; return m; };
+    const istmo = new THREE.Mesh(new THREE.CylinderGeometry(0.0045, 0.0045, 0.026, 16), mt.clone()); istmo.rotation.z = Math.PI / 2; istmo.position.set(0, 1.414, 0.0125); istmo.scale.set(1, 1, 0.55);
+    for (const m of [lobulo(-1), lobulo(1), istmo]) {
+      m.userData = { i: -1, k: 'tiroides', s: 'endocrino', es: m === istmo ? 'Istmo de la glándula tiroides' : `Lóbulo ${m.position.x > 0 ? 'izquierdo' : 'derecho'} de la glándula tiroides`, en: 'Thyroid gland (modelo simplificado)' };
+      grupos.endocrino.add(m); mallas.push(m); (porFicha.tiroides = porFicha.tiroides || []).push(m);
     }
   }
-  { const m = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.16, 0.012), mat(HUESO)); m.position.set(0, 1.3, 0.093); m.rotation.x = -0.12; reg(m, 'esternon', 'oseo'); }
-  const PELVIS_Y = 0.93;
-  { const m = new THREE.Mesh(new THREE.TorusGeometry(0.1, 0.024, 12, 36), mat(HUESO)); m.position.set(0, PELVIS_Y, 0); m.rotation.x = Math.PI / 2 - 0.35; m.scale.set(1.25, 0.8, 1); reg(m, 'pelvis', 'oseo'); }
-  for (const s of LADOS) {
-    const b = BR(s), p = PI(s);
-    tubo('clavicula', 'oseo', HUESO, [V(s * 0.02, 1.445, 0.07), V(s * 0.09, 1.455, 0.06), V(s * 0.175, 1.445, 0.0)], 0.006);
-    { const m = new THREE.Mesh(new THREE.ConeGeometry(0.055, 0.12, 3), mat(HUESO)); m.position.set(s * 0.115, 1.34, -0.09); m.rotation.set(0.15, 0, Math.PI); m.scale.set(1, 1, 0.15); reg(m, 'escapula', 'oseo'); }
-    cil('humero', 'oseo', HUESO, b.S, b.E, 0.013, 0.012); elip('humero', 'oseo', HUESO, b.S, [0.022, 0.022, 0.022]);
-    cil('radio-cubito', 'oseo', HUESO, b.E.clone().add(V(s * 0.006, 0, 0.008)), b.W.clone().add(V(s * 0.004, 0, 0.012)), 0.007);
-    cil('radio-cubito', 'oseo', HUESO, b.E.clone().add(V(-s * 0.004, 0, -0.008)), b.W.clone().add(V(-s * 0.006, 0, -0.004)), 0.006);
-    elip('mano', 'oseo', HUESO, b.H, [0.024, 0.05, 0.009]);
-    cil('femur', 'oseo', HUESO, p.P.clone().add(V(s * 0.03, -0.02, 0)), p.K, 0.016, 0.015); elip('femur', 'oseo', HUESO, V(s * 0.085, 0.885, 0), [0.024, 0.024, 0.024]);
-    elip('rotula', 'oseo', HUESO, p.K.clone().add(V(0, 0, 0.045)), [0.018, 0.022, 0.009]);
-    cil('tibia-perone', 'oseo', HUESO, p.K.clone().add(V(-s * 0.005, -0.02, 0.01)), p.A.clone().add(V(-s * 0.005, 0.02, 0.008)), 0.014, 0.011);
-    cil('tibia-perone', 'oseo', HUESO, p.K.clone().add(V(s * 0.025, -0.03, -0.01)), p.A.clone().add(V(s * 0.022, 0.02, -0.005)), 0.006);
-    elip('pie', 'oseo', HUESO, p.F, [0.03, 0.018, 0.095]);
+  async function cargarSistema(sis, { mostrarCaja = false } = {}) {
+    if (estado[sis] === 'listo' || estado[sis] === 'cargando' || !manifiesto?.sistemas[sis]) return estado[sis] === 'listo';
+    estado[sis] = 'cargando';
+    const marca = $q(`[data-load="${sis}"]`);
+    marca.textContent = '0%';
+    if (mostrarCaja) { cargaBox.hidden = false; cargaS.textContent = SISTEMAS[sis].nombre; }
+    try {
+      const buf = await leerPaquete(sis, f => { marca.textContent = Math.round(f * 100) + '%'; if (mostrarCaja) barra.style.width = (f * 100) + '%'; });
+      construir(sis, buf);
+      estado[sis] = 'listo'; marca.textContent = '';
+      aplicarAspecto(); pedirRender();
+      return true;
+    } catch (e) {
+      estado[sis] = 'error'; marca.textContent = '⚠';
+      window.toast?.('No se pudo cargar: ' + SISTEMAS[sis].nombre);
+      return false;
+    } finally { if (mostrarCaja) cargaBox.hidden = true; }
   }
-
-  // ---------- SISTEMA MUSCULAR ----------
-  const MUS = '#c8504f';
-  for (const s of LADOS) {
-    const b = BR(s), p = PI(s);
-    elip('pectoral', 'muscular', MUS, V(s * 0.085, 1.34, 0.085), [0.078, 0.058, 0.02], [0, 0, s * -0.25], 0.85);
-    elip('deltoides', 'muscular', MUS, V(s * 0.205, 1.385, 0.0), [0.042, 0.06, 0.05], null, 0.85);
-    elip('biceps', 'muscular', MUS, b.S.clone().lerp(b.E, 0.5).add(V(0, 0, 0.028)), [0.022, 0.085, 0.022], [0, 0, s * 0.17], 0.85);
-    elip('cuadriceps', 'muscular', MUS, p.P.clone().lerp(p.K, 0.5).add(V(0, 0.02, 0.04)), [0.05, 0.16, 0.04], null, 0.85);
-    elip('gemelos', 'muscular', MUS, p.K.clone().lerp(p.A, 0.28).add(V(0, 0, -0.035)), [0.035, 0.1, 0.032], null, 0.85);
-    tubo('esternocleido', 'muscular', MUS, [V(s * 0.035, 1.585, -0.02), V(s * 0.03, 1.52, 0.02), V(s * 0.015, 1.455, 0.06)], 0.009, 0.85);
+  async function iniciarCarga() {
+    try {
+      manifiesto = await (await fetch(`${BASE}manifiesto.json?v=${VERSION}`)).json();
+    } catch { cargaS.textContent = 'No se pudo descargar el modelo. Revisa tu conexión.'; return; }
+    const orden = Object.keys(SISTEMAS).filter(k => SISTEMAS[k].defecto);
+    const pesoT = orden.reduce((s, k) => s + (manifiesto.sistemas[k]?.gz || 0), 0);
+    let hecho = 0;
+    for (const sis of orden) {
+      const peso = manifiesto.sistemas[sis]?.gz || 0;
+      cargaS.textContent = `${SISTEMAS[sis].nombre} · ${((hecho + peso) / 1e6).toFixed(1)} de ${(pesoT / 1e6).toFixed(1)} MB`;
+      const marca = $q(`[data-load="${sis}"]`);
+      estado[sis] = 'cargando';
+      try {
+        const buf = await leerPaquete(sis, f => { barra.style.width = ((hecho + f * peso) / pesoT * 100) + '%'; marca.textContent = Math.round(f * 100) + '%'; });
+        construir(sis, buf); estado[sis] = 'listo'; marca.textContent = '';
+      } catch { estado[sis] = 'error'; marca.textContent = '⚠'; }
+      hecho += peso;
+      aplicarAspecto(); pedirRender();
+      if (sis === 'oseo') cargaBox.classList.add('ana-loading-min'); // ya se ve el esqueleto: la caja se hace pequeña
+    }
+    cargaBox.hidden = true;
+    if (pendiente) { const p = pendiente; pendiente = null; seleccionar(p.k, p); }
   }
-  elip('abdominales', 'muscular', MUS, V(0, 1.03, 0.098), [0.058, 0.16, 0.014], null, 0.85);
-
-  // ---------- SISTEMA NERVIOSO ----------
-  const g = 0.028, H = Math.PI / 2;
-  const lobo = (id, color, phiS, phiL, thS, thL) => {
-    const m = new THREE.Mesh(new THREE.SphereGeometry(1, 48, 36, phiS, phiL, thS, thL), mat(color, 1, { side: THREE.DoubleSide }));
-    m.position.set(0, 1.657, 0.006); m.scale.set(0.069, 0.064, 0.083); return reg(m, id, 'nervioso');
-  };
-  lobo('lobulo-frontal', '#f4a7b9', H - 1.25 + g, 2.5 - 2 * g, 0, 1.95);
-  lobo('lobulo-parietal', '#f7c59f', H + 1.25 + g, 2 * Math.PI - 2.5 - 2 * g, 0, 1.15 - g);
-  lobo('lobulo-occipital', '#a9c5f2', 3 * H - 1.0 + g, 2.0 - 2 * g, 1.15 + g, 0.8);
-  lobo('lobulo-temporal', '#a8d8b9', H + 1.25 + g, Math.PI - 2.25 - 2 * g, 1.15 + g, 0.8);
-  lobo('lobulo-temporal', '#a8d8b9', 3 * H + 1.0 + g, Math.PI - 2.25 - 2 * g, 1.15 + g, 0.8);
-  elip('cerebelo', 'nervioso', '#d98fb0', V(0, 1.6, -0.052), [0.05, 0.028, 0.034]);
-  elip('hipotalamo', 'nervioso', '#f6e27a', V(0, 1.632, 0.012), [0.009, 0.007, 0.009]);
-  cil('tronco-encefalico', 'nervioso', '#e8b8c8', V(0, 1.55, -0.05), V(0, 1.625, -0.015), 0.011, 0.015);
-  tubo('medula-espinal', 'nervioso', '#f6e27a', [V(0, 1.55, -0.073), V(0, 1.45, -0.075), V(0, 1.3, -0.082), V(0, 1.13, -0.077), V(0, 1.0, -0.075)], 0.0055);
-  for (const s of LADOS) {
-    const b = BR(s), p = PI(s);
-    tubo('nervios', 'nervioso', '#f6e27a', [V(s * 0.01, 1.48, -0.07), V(s * 0.08, 1.42, -0.025), V(s * 0.19, 1.385, -0.012), b.E.clone().add(V(0, 0, -0.02)), b.W.clone().add(V(0, 0, -0.008)), b.H], 0.0028);
-    tubo('nervios', 'nervioso', '#f6e27a', [V(s * 0.015, 1.0, -0.075), V(s * 0.06, 0.88, -0.065), V(s * 0.09, 0.72, -0.045), p.K.clone().add(V(0, 0, -0.035)), V(s * 0.1, 0.27, -0.025), p.A.clone().add(V(0, 0, -0.01))], 0.0035);
-  }
-
-  // ---------- SISTEMA CIRCULATORIO ----------
-  const ROJO = '#cf3b3b', AZUL = '#4a6fd1';
-  elip('auricula-derecha', 'circulatorio', '#5b7bd5', V(-0.022, 1.272, 0.045), [0.028, 0.032, 0.028]);
-  elip('ventriculo-derecho', 'circulatorio', '#6c8fe0', V(0.0, 1.228, 0.065), [0.034, 0.038, 0.024], [0, 0, 0.5]);
-  elip('auricula-izquierda', 'circulatorio', '#e06a5f', V(0.036, 1.282, 0.018), [0.027, 0.024, 0.024]);
-  elip('ventriculo-izquierdo', 'circulatorio', '#c0392b', V(0.042, 1.22, 0.042), [0.034, 0.045, 0.03], [0, 0, 0.55]);
-  tubo('aorta', 'circulatorio', ROJO, [V(0.03, 1.255, 0.045), V(0.025, 1.31, 0.045), V(0.015, 1.355, 0.028), V(0.004, 1.362, -0.012), V(0.01, 1.335, -0.055), V(0.01, 1.2, -0.062), V(0.006, 1.05, -0.057), V(0, 0.945, -0.047)], 0.0105);
-  tubo('vena-cava', 'circulatorio', AZUL, [V(-0.026, 1.41, 0.03), V(-0.028, 1.335, 0.036), V(-0.024, 1.29, 0.045)], 0.009);
-  tubo('vena-cava', 'circulatorio', AZUL, [V(-0.02, 1.245, 0.035), V(-0.03, 1.14, 0.0), V(-0.022, 1.05, -0.04), V(-0.012, 0.945, -0.042)], 0.0095);
-  tubo('arteria-pulmonar', 'circulatorio', '#5b6fd8', [V(0.004, 1.255, 0.08), V(0.012, 1.305, 0.065), V(0.002, 1.33, 0.032)], 0.008);
-  for (const s of LADOS) {
-    const b = BR(s), p = PI(s);
-    tubo('arteria-pulmonar', 'circulatorio', '#5b6fd8', [V(0.002, 1.33, 0.032), V(s * 0.03, 1.325, 0.022), V(s * 0.065, 1.305, 0.01)], 0.005);
-    tubo('venas-pulmonares', 'circulatorio', ROJO, [V(s * 0.062, 1.272, 0.0), V(s * 0.03, 1.278, 0.01), V(0.036, 1.282, 0.018)], 0.004);
-    tubo('arterias', 'circulatorio', ROJO, [V(s * 0.01, 1.358, 0.02), V(s * 0.024, 1.45, 0.034), V(s * 0.03, 1.56, 0.022), V(s * 0.02, 1.625, 0.0)], 0.0042);
-    tubo('arterias', 'circulatorio', ROJO, [V(s * 0.012, 1.357, 0.012), V(s * 0.1, 1.405, 0.0), V(s * 0.195, 1.392, 0.012), b.E.clone().add(V(0, 0, 0.022)), b.W.clone().add(V(0, 0, 0.012)), b.H.clone().add(V(0, 0.02, 0.006))], 0.0042);
-    tubo('arterias', 'circulatorio', ROJO, [V(0, 0.945, -0.047), V(s * 0.05, 0.905, -0.012), V(s * 0.088, 0.845, 0.02), V(s * 0.098, 0.66, 0.012), p.K.clone().add(V(0, 0, -0.02)), V(s * 0.1, 0.29, -0.012), p.A.clone().add(V(0, 0, 0.006))], 0.0055);
-    tubo('venas', 'circulatorio', AZUL, [V(s * 0.022, 1.405, 0.03), V(s * 0.034, 1.485, 0.036), V(s * 0.04, 1.585, 0.012)], 0.0048);
-    tubo('venas', 'circulatorio', AZUL, [V(-0.026, 1.41, 0.03), V(s * 0.1, 1.415, 0.012), V(s * 0.195, 1.4, 0.0), b.E.clone().add(V(0, 0, 0.008)), b.W.clone().add(V(0, 0, 0.0))], 0.0045);
-    tubo('venas', 'circulatorio', AZUL, [V(-0.012, 0.945, -0.042), V(s * 0.04, 0.9, -0.006), V(s * 0.075, 0.84, 0.028), V(s * 0.085, 0.66, 0.02), p.K.clone().add(V(-s * 0.014, 0, -0.008)), V(s * 0.088, 0.29, -0.004), p.A.clone().add(V(-s * 0.012, 0, 0.012))], 0.006);
-  }
-
-  // ---------- SISTEMA RESPIRATORIO ----------
-  const PULMON = '#f2a0a0';
-  cil('laringe', 'respiratorio', '#e8b4a0', V(0, 1.475, 0.04), V(0, 1.53, 0.035), 0.014, 0.016);
-  tubo('traquea', 'respiratorio', '#e8c4b0', [V(0, 1.475, 0.038), V(0, 1.41, 0.03), V(0, 1.345, 0.018)], 0.0085);
-  for (const s of LADOS) {
-    tubo('bronquios', 'respiratorio', '#e8c4b0', [V(0, 1.345, 0.018), V(s * 0.03, 1.325, 0.01), V(s * 0.055, 1.3, 0.0)], 0.0058);
-    tubo('bronquios', 'respiratorio', '#e8c4b0', [V(s * 0.055, 1.3, 0.0), V(s * 0.075, 1.33, -0.005), V(s * 0.085, 1.36, 0.0)], 0.0035);
-    tubo('bronquios', 'respiratorio', '#e8c4b0', [V(s * 0.055, 1.3, 0.0), V(s * 0.08, 1.25, -0.005), V(s * 0.09, 1.2, -0.01)], 0.0035);
-  }
-  elip('pulmon-der-superior', 'respiratorio', '#f4a9a9', V(-0.085, 1.335, 0.002), [0.052, 0.068, 0.064], null, 0.85);
-  elip('pulmon-der-medio', 'respiratorio', '#ee9595', V(-0.092, 1.255, 0.032), [0.054, 0.04, 0.05], null, 0.85);
-  elip('pulmon-der-inferior', 'respiratorio', '#e88888', V(-0.093, 1.2, -0.012), [0.06, 0.066, 0.066], null, 0.85);
-  elip('pulmon-izq-superior', 'respiratorio', '#f4a9a9', V(0.092, 1.312, 0.004), [0.05, 0.082, 0.064], null, 0.85);
-  elip('pulmon-izq-inferior', 'respiratorio', '#e88888', V(0.097, 1.205, -0.012), [0.054, 0.07, 0.065], null, 0.85);
-  { const m = new THREE.Mesh(new THREE.SphereGeometry(1, 40, 20, 0, Math.PI * 2, 0, 0.95), mat('#c97d6b', 0.7, { side: THREE.DoubleSide })); m.position.set(0, 1.04, -0.005); m.scale.set(0.165, 0.11, 0.11); reg(m, 'diafragma', 'respiratorio'); }
-
-  // ---------- SISTEMA DIGESTIVO ----------
-  tubo('esofago', 'digestivo', '#d88c7a', [V(0, 1.52, 0.012), V(0, 1.42, -0.028), V(0.005, 1.25, -0.04), V(0.02, 1.13, -0.02), V(0.042, 1.105, 0.0)], 0.0065);
-  elip('estomago-fundus', 'digestivo', '#e7a184', V(0.07, 1.112, 0.0), [0.036, 0.034, 0.03]);
-  tubo('estomago-cuerpo', 'digestivo', '#e39a7f', [V(0.075, 1.095, 0.01), V(0.078, 1.055, 0.028), V(0.058, 1.02, 0.042)], 0.026);
-  tubo('estomago-antro', 'digestivo', '#dc8f73', [V(0.058, 1.02, 0.042), V(0.03, 1.012, 0.046), V(0.005, 1.022, 0.036)], 0.016);
-  elip('higado-derecho', 'digestivo', '#8b3a2f', V(-0.07, 1.09, 0.018), [0.088, 0.05, 0.068], [0, 0, 0.22]);
-  elip('higado-izquierdo', 'digestivo', '#9a4436', V(0.02, 1.105, 0.045), [0.058, 0.026, 0.038], [0, 0, -0.1]);
-  elip('vesicula', 'digestivo', '#6b8e23', V(-0.048, 1.045, 0.058), [0.011, 0.021, 0.011], [0.3, 0, -0.3]);
-  tubo('pancreas', 'digestivo', '#e8c07d', [V(-0.022, 0.998, -0.004), V(0.03, 1.01, -0.01), V(0.065, 1.02, -0.018), V(0.1, 1.035, -0.025)], 0.011);
-  tubo('duodeno', 'digestivo', '#e8a2a2', [V(0.005, 1.022, 0.036), V(-0.028, 1.008, 0.024), V(-0.034, 0.975, 0.012), V(-0.01, 0.955, 0.005), V(0.025, 0.96, 0.01)], 0.009);
-  {
-    const pts = []; const N = 220;
-    for (let i = 0; i <= N; i++) { const t = i / N, a = t * Math.PI * 2 * 5.5, rad = 0.022 + 0.038 * (0.5 + 0.5 * Math.sin(t * Math.PI * 7)); pts.push(V(0.01 + Math.cos(a) * rad * 1.25, 0.958 - t * 0.105 + 0.006 * Math.sin(a * 3), 0.035 + Math.sin(a) * rad * 0.55)); }
-    pts.unshift(V(0.025, 0.96, 0.01));
-    tubo('yeyuno', 'digestivo', '#eeb0ae', pts.slice(0, 90), 0.0085);
-    tubo('ileon', 'digestivo', '#e59c9a', [...pts.slice(89), V(-0.06, 0.86, 0.03), V(-0.085, 0.865, 0.022)], 0.0085);
-  }
-  const COLON = '#c98a7a';
-  elip('ciego', 'digestivo', COLON, V(-0.09, 0.862, 0.02), [0.022, 0.024, 0.022]);
-  tubo('apendice', 'digestivo', '#d39a8a', [V(-0.092, 0.845, 0.022), V(-0.096, 0.825, 0.026), V(-0.088, 0.805, 0.032)], 0.0035);
-  tubo('colon-ascendente', 'digestivo', COLON, [V(-0.09, 0.865, 0.02), V(-0.095, 0.93, 0.018), V(-0.093, 1.0, 0.02)], 0.016);
-  tubo('colon-transverso', 'digestivo', COLON, [V(-0.093, 1.0, 0.02), V(-0.04, 0.99, 0.058), V(0.04, 0.99, 0.058), V(0.095, 1.022, 0.02)], 0.015);
-  tubo('colon-descendente', 'digestivo', COLON, [V(0.095, 1.022, 0.02), V(0.103, 0.94, 0.012), V(0.1, 0.875, 0.012)], 0.014);
-  tubo('colon-sigmoide', 'digestivo', COLON, [V(0.1, 0.875, 0.012), V(0.07, 0.84, 0.03), V(0.03, 0.85, 0.0), V(0.005, 0.84, -0.025)], 0.012);
-  tubo('recto', 'digestivo', '#b97a6a', [V(0.005, 0.84, -0.025), V(0, 0.81, -0.035), V(0, 0.775, -0.025)], 0.011);
-
-  // ---------- SISTEMA URINARIO ----------
-  for (const s of LADOS) {
-    elip(s < 0 ? 'rinon-derecho' : 'rinon-izquierdo', 'urinario', '#9c3d3a', V(s * 0.066, s < 0 ? 0.985 : 1.0, -0.055), [0.022, 0.04, 0.016], [0, 0, s * 0.25]);
-    tubo('ureteres', 'urinario', '#f0c060', [V(s * 0.05, s < 0 ? 0.975 : 0.99, -0.048), V(s * 0.046, 0.9, -0.03), V(s * 0.03, 0.835, 0.012), V(s * 0.014, 0.818, 0.028)], 0.0028);
-  }
-  elip('vejiga', 'urinario', '#e8b04b', V(0, 0.815, 0.038), [0.03, 0.025, 0.026], null, 0.92);
-  tubo('uretra', 'urinario', '#f0c060', [V(0, 0.79, 0.04), V(0, 0.765, 0.045), V(0, 0.74, 0.05)], 0.003);
-
-  // ---------- SISTEMA ENDOCRINO ----------
-  const ORO = '#e0a030';
-  elip('hipofisis', 'endocrino', ORO, V(0, 1.618, 0.018), [0.0065, 0.0055, 0.0065]);
-  elip('pineal', 'endocrino', ORO, V(0, 1.645, -0.028), [0.004, 0.005, 0.004]);
-  for (const s of LADOS) {
-    elip('tiroides', 'endocrino', ORO, V(s * 0.013, 1.478, 0.045), [0.0075, 0.016, 0.0065], [0, 0, s * 0.2]);
-    elip('paratiroides', 'endocrino', '#d4882a', V(s * 0.014, 1.487, 0.037), [0.003, 0.003, 0.003]);
-    elip('paratiroides', 'endocrino', '#d4882a', V(s * 0.014, 1.469, 0.037), [0.003, 0.003, 0.003]);
-    { const m = new THREE.Mesh(new THREE.ConeGeometry(0.014, 0.018, 12), mat(ORO)); m.position.set(s * 0.06, s < 0 ? 1.03 : 1.045, -0.055); m.rotation.z = s * -0.3; reg(m, 'suprarrenales', 'endocrino'); }
-  }
-  elip('tiroides', 'endocrino', ORO, V(0, 1.47, 0.05), [0.009, 0.004, 0.004]);
-  elip('islotes', 'endocrino', '#f2c94c', V(0.035, 1.012, -0.008), [0.014, 0.008, 0.012], null, 0.9);
-
-  // ---------- LINFÁTICO E INMUNE ----------
-  elip('bazo', 'linfatico', '#7d3c63', V(0.118, 1.07, -0.042), [0.024, 0.044, 0.03], [0, 0, -0.35]);
-  elip('timo', 'linfatico', '#9ccc8a', V(0, 1.375, 0.068), [0.02, 0.026, 0.008]);
-  for (const s of LADOS) {
-    elip('amigdalas', 'linfatico', '#9ccc8a', V(s * 0.014, 1.552, 0.032), [0.005, 0.007, 0.004]);
-    for (const [x, y, z] of [[0.032, 1.5, 0.035], [0.036, 1.48, 0.028], [0.15, 1.365, 0.0], [0.155, 1.345, 0.012], [0.145, 1.35, -0.012], [0.078, 0.865, 0.06], [0.07, 0.85, 0.064], [0.088, 0.85, 0.055]]) elip('ganglios', 'linfatico', '#7fb77e', V(s * x, y, z), [0.006, 0.0055, 0.006]);
-  }
-
-  // ---------- SISTEMA REPRODUCTOR ----------
-  const REP = '#c77dba';
-  elip('utero', 'reproductor', REP, V(0, 0.85, 0.012), [0.024, 0.03, 0.018], [0.25, 0, 0], 1, { sexo: 'f' });
-  tubo('vagina', 'reproductor', '#d28fc6', [V(0, 0.825, 0.008), V(0, 0.79, 0.008), V(0, 0.755, 0.015)], 0.008, 1, { sexo: 'f' });
-  for (const s of LADOS) {
-    elip('ovarios', 'reproductor', '#e0a0d4', V(s * 0.055, 0.86, 0.0), [0.009, 0.012, 0.008], null, 1, { sexo: 'f' });
-    tubo('trompas', 'reproductor', '#d28fc6', [V(s * 0.018, 0.872, 0.012), V(s * 0.038, 0.882, 0.008), V(s * 0.058, 0.872, 0.004)], 0.0028, 1, { sexo: 'f' });
-    elip('testiculos', 'reproductor', REP, V(s * 0.016, 0.72, 0.045), [0.011, 0.015, 0.011], null, 1, { sexo: 'm' });
-    tubo('conductos-deferentes', 'reproductor', '#d28fc6', [V(s * 0.016, 0.732, 0.04), V(s * 0.04, 0.8, 0.035), V(s * 0.035, 0.84, 0.005), V(s * 0.018, 0.83, -0.012), V(s * 0.006, 0.8, 0.012)], 0.0025, 1, { sexo: 'm' });
-    elip('prostata', 'reproductor', '#b56aa8', V(s * 0.018, 0.83, -0.012), [0.008, 0.012, 0.006], null, 1, { sexo: 'm' });
-  }
-  elip('prostata', 'reproductor', '#b56aa8', V(0, 0.79, 0.04), [0.015, 0.012, 0.012], null, 1, { sexo: 'm' });
-
-  // Guardar el aspecto original de cada material
-  for (const m of mallas) m.userData.base = { color: m.material.color.clone(), op: m.material.opacity };
 
   // ---------- estado e interacción ----------
-  let seleccion = null, aislar = false, rayosX = false, sexo = 'f', tourI = -1;
-  const visibles = new Set(Object.keys(SISTEMAS).filter(k => k !== 'muscular' && k !== 'reproductor'));
-  const ids = id => mallas.filter(m => m.userData.id === id || INFO[m.userData.id]?.p === id);
+  let selPieza = null, selFicha = null, rayosX = false, aislar = false, tourI = -1, pendiente = null;
+  const fichaDe = k => INFO[k];
+  const familia = k => { const out = new Set([k]); for (const [id, inf] of Object.entries(INFO)) if (inf.p === k) out.add(id); return out; };
   function aplicarVisibilidad() {
     for (const [k, gr] of Object.entries(grupos)) gr.visible = visibles.has(k);
-    for (const m of mallas) if (m.userData.sexo) m.visible = m.userData.sexo === sexo;
+    pedirRender();
   }
   function aplicarAspecto() {
-    const sel = seleccion ? new Set(ids(seleccion)) : null;
+    const fam = selFicha ? familia(selFicha) : null;
+    const sisSel = selFicha ? (fichaDe(selFicha)?.s || porFicha[selFicha]?.[0]?.userData.s) : null;
+    const interno = sisSel && INTERNOS.has(sisSel);
     for (const m of mallas) {
-      if (m.userData.sys === 'piel') continue;
-      const base = m.userData.base, mt = m.material;
-      let op = base.op;
-      if (rayosX) op = Math.min(op, 0.35);
-      // Al seleccionar un órgano interno, huesos y músculos se vuelven translúcidos para no taparlo.
-      const selSys = seleccion && INFO[seleccion]?.s;
-      if (sel && !sel.has(m) && selSys && !['oseo', 'muscular'].includes(selSys) && ['oseo', 'muscular'].includes(m.userData.sys)) op = Math.min(op, 0.14);
-      if (aislar && sel && !sel.has(m)) op = 0.06;
-      mt.opacity = op; mt.transparent = op < 1; mt.depthWrite = op >= 0.95;
-      mt.emissive.set(sel && sel.has(m) ? 0x6d4aff : 0x000000); mt.emissiveIntensity = sel && sel.has(m) ? 0.55 : 0;
-      mt.needsUpdate = true;
+      const u = m.userData, mt = m.material;
+      const enFam = fam && fam.has(u.k), esPieza = m === selPieza;
+      let op = enFam && !rayosX ? Math.max(0.96, mt.userData.op) : opSis[u.s] * mt.userData.op;
+      if (rayosX && u.s !== 'piel') op = Math.min(op, 0.32);
+      // Al seleccionar un órgano interno, lo que lo rodea se vuelve translúcido para que se vea entero.
+      if (interno && !enFam) {
+        if (u.s === 'oseo' || u.s === 'muscular' || u.s === 'piel') op = Math.min(op, u.s === 'piel' ? 0.04 : 0.1);
+        else op = Math.min(op, u.s === sisSel ? 0.45 : 0.22);
+      }
+      m.visible = !ocultas.has(m) && !(aislar && fam && !enFam) && op > 0.02;
+      const tr = op < 0.99;
+      if (mt.transparent !== tr) { mt.transparent = tr; mt.needsUpdate = true; }
+      mt.opacity = op; mt.depthWrite = !tr || u.s !== 'piel' && op > 0.6;
+      mt.emissive.set(esPieza ? 0x8a6cff : enFam ? 0x4a36b8 : 0x000000);
+      mt.emissiveIntensity = esPieza ? 0.55 : enFam && selPieza ? 0.18 : 0;
     }
-  }
-  function enfocar(lista) {
-    if (!lista.length) return;
-    const box = new THREE.Box3(); lista.forEach(m => box.expandByObject(m));
-    const c = box.getCenter(V(0, 0, 0)), r = Math.max(0.05, box.getSize(V(0, 0, 0)).length());
-    const dir = camera.position.clone().sub(controls.target).normalize();
-    animarA(c, c.clone().add(dir.multiplyScalar(Math.min(3, Math.max(0.25, r * 2.4)))));
+    $q('#ana-ocultas').hidden = !ocultas.size;
+    $q('#ana-ocultas').textContent = `👁 Mostrar ocultas (${ocultas.size})`;
+    pedirRender();
   }
   let anim = null;
-  function animarA(target, pos) { anim = { t0: performance.now(), d: 650, fromT: controls.target.clone(), fromP: camera.position.clone(), target, pos }; }
+  function animarA(target, pos, d = 700) { anim = { t0: performance.now(), d, fromT: controls.target.clone(), fromP: camera.position.clone(), target, pos }; controls.autoRotate = false; $q('#ana-rot').classList.remove('on'); pedirRender(); }
+  function enfocar(lista, factor = 1) {
+    lista = lista.filter(Boolean); if (!lista.length) return;
+    const box = new THREE.Box3(); lista.forEach(m => box.expandByObject(m));
+    const esf = box.getBoundingSphere(new THREE.Sphere());
+    const r = Math.max(0.012, esf.radius);
+    const dist = Math.min(4.5, r / Math.sin(THREE.MathUtils.degToRad(camera.fov / 2)) * 1.25 * factor);
+    const dir = camera.position.clone().sub(controls.target).normalize();
+    animarA(esf.center.clone(), esf.center.clone().add(dir.multiplyScalar(dist)));
+  }
+  function irVista(nombre) {
+    const v = VISTAS[nombre]; const d = controls.target.distanceTo(camera.position);
+    animarA(controls.target.clone(), controls.target.clone().add(v.d.clone().normalize().multiplyScalar(d)));
+  }
+  function irRegion(k) {
+    const r = REGIONES[k]; const dir = camera.position.clone().sub(controls.target).normalize();
+    if (Math.abs(dir.y) > 0.9) dir.set(0, 0.1, 1).normalize();
+    const c = r.c.clone(); if (k === 'brazo' || k === 'pierna') c.x = Math.sign(dir.x || -1) * Math.abs(c.x) * -1;
+    animarA(c, c.clone().add(dir.multiplyScalar(r.r / Math.sin(THREE.MathUtils.degToRad(camera.fov / 2)) * 0.55)));
+  }
 
-  function seleccionar(id, { enfoque = true } = {}) {
-    if (!INFO[id]) return;
-    seleccion = id;
-    const inf = INFO[id];
-    if (!visibles.has(inf.s)) { visibles.add(inf.s); root.querySelector(`[data-sys="${inf.s}"]`).checked = true; aplicarVisibilidad(); }
-    if (inf.s === 'reproductor') { const m = mallas.find(x => x.userData.id === id && x.userData.sexo); if (m && m.userData.sexo !== sexo) { sexo = m.userData.sexo; root.querySelector(`[name="ana-sexo"][value="${sexo}"]`).checked = true; aplicarVisibilidad(); } }
+  async function seleccionar(k, { pieza = null, enfoque = true } = {}) {
+    const inf = fichaDe(k);
+    const sis = inf?.s || pieza?.userData.s;
+    if (!manifiesto) { pendiente = { k, pieza, enfoque }; return; }
+    if (sis && SISTEMAS[sis] && !visibles.has(sis)) { visibles.add(sis); $q(`[data-sys="${sis}"]`).checked = true; aplicarVisibilidad(); }
+    if (sis && estado[sis] !== 'listo' && SISTEMAS[sis]) {
+      if (estado[sis] === 'cargando' && !cargaBox.hidden) { pendiente = { k, pieza, enfoque }; return; }
+      await cargarSistema(sis, { mostrarCaja: true });
+    }
+    selFicha = k; selPieza = pieza;
     aplicarAspecto();
-    if (enfoque) enfocar(ids(id).filter(m => m.visible));
+    const lista = pieza ? [pieza] : [...familia(k)].flatMap(x => porFicha[x] || []);
+    if (enfoque) enfocar(lista);
     pintarInfo();
   }
+  function soltar() { selFicha = null; selPieza = null; aislar = false; aplicarAspecto(); pintarInfo(); }
+
+  // ---------- panel de información ----------
+  const lista = (arr) => arr?.length ? `<ul class="ana-ul">${arr.map(x => `<li>${x}</li>`).join('')}</ul>` : '';
+  const enlazar = (txt) => escH(txt).replace(/\[\[([a-z0-9-]+)(?:\|([^\]]+))?\]\]/g, (_, id, t) => INFO[id] ? `<button class="ana-link" data-ir="${id}">${escH(t || INFO[id].n)}</button>` : escH(t || id));
   function pintarInfo() {
-    if (!seleccion) {
-      info.innerHTML = `<h3 class="section-title">🫀 Atlas 3D del cuerpo humano</h3>
-        <p class="muted" style="margin-top:0">Toca cualquier órgano, hueso o vaso para ver qué es, para qué sirve y sus partes. Usa los sistemas de la izquierda para mostrar u ocultar capas.</p>
-        <div class="ana-quick">${['cerebro', 'corazon', 'pulmon-derecho', 'higado', 'estomago', 'rinon-izquierdo', 'intestino-delgado', 'tiroides', 'columna', 'femur'].map(id => `<button class="chip chip-btn" data-ir="${id}">${escH(INFO[id].n)}</button>`).join('')}</div>`;
+    if (!selFicha) {
+      info.innerHTML = `<div class="ana-bienv">${LOGO}<div><h3 class="ana-title" style="margin:0">CORPUS · Atlas 3D del cuerpo humano</h3>
+        <p class="muted" style="margin:4px 0 0">Modelo anatómico real con ${manifiesto ? manifiesto.partes.length.toLocaleString('es') : 'más de 2.000'} piezas: huesos, músculos, órganos, vasos y nervios. Toca cualquier estructura para ver su ficha completa.</p></div></div>
+        <div class="ana-sec-t" style="margin-top:12px">Empieza por aquí</div>
+        <div class="ana-quick">${['cerebro', 'corazon', 'pulmon-derecho', 'higado', 'estomago', 'rinon', 'intestino-grueso', 'columna', 'femur', 'craneo', 'ojo', 'tiroides'].filter(id => INFO[id]).map(id => `<button class="chip chip-btn" data-ir="${id}">${escH(INFO[id].n)}</button>`).join('')}</div>
+        <div class="ana-teclas small muted"><b>Atajos:</b> 1–5 vistas · + / − zoom · G girar · R rayos X · H ocultar pieza · F enfocar · Esc soltar</div>`;
       return;
     }
-    const i = INFO[seleccion], S = SISTEMAS[i.s];
-    const partes = (i.partes || []).map(p => INFO[p] ? `<li><button class="ana-link" data-ir="${p}">${escH(INFO[p].n)}</button></li>` : `<li>${escH(p)}</li>`).join('');
-    info.innerHTML = `<div class="ana-sys-chip" style="--c:${S.color}">${escH(S.nombre)}</div>
+    const i = fichaDe(selFicha) || { n: selPieza?.userData.es || selFicha, s: selPieza?.userData.s };
+    const S = SISTEMAS[i.s] || { nombre: '', color: '#999' };
+    const hijos = Object.entries(INFO).filter(([, x]) => x.p === selFicha);
+    const piezasN = [...familia(selFicha)].reduce((s, x) => s + (porFicha[x]?.length || 0), 0);
+    const partes = (i.partes || []).map(([n, d]) => `<li><b>${enlazar(n)}</b>${d ? ` — ${enlazar(d)}` : ''}</li>`).join('');
+    info.innerHTML = `
+      <div class="ana-crumbs"><span class="ana-sys-chip" style="--c:${S.color}">${escH(S.nombre)}</span>${i.p && INFO[i.p] ? ` › <button class="ana-link" data-ir="${i.p}">${escH(INFO[i.p].n)}</button>` : ''}</div>
       <h3 class="ana-title">${escH(i.n)}</h3>
-      ${i.p ? `<div class="small muted">Forma parte de: <button class="ana-link" data-ir="${i.p}">${escH(INFO[i.p].n)}</button></div>` : ''}
-      <h4>¿Para qué sirve?</h4><p>${escH(i.f)}</p>
-      ${partes ? `<h4>Partes</h4><ul class="ana-partes">${partes}</ul>` : ''}
-      ${i.dato ? `<div class="callout key">💡 <b>Para el examen:</b> ${escH(i.dato)}</div>` : ''}
-      <div class="row" style="margin-top:12px;flex-wrap:wrap;gap:8px">
-        ${TEMA_DE[i.s] ? `<a class="btn btn-sm" href="#/estudio/t/${TEMA_DE[i.s]}?n=3">📖 Estudiar el tema</a>` : ''}
-        <button class="btn btn-sm" data-ir="__nada">✕ Quitar selección</button></div>`;
+      ${selPieza ? `<div class="ana-pieza">📍 Pieza seleccionada: <b>${escH(selPieza.userData.es)}</b> <span class="muted">(${escH(selPieza.userData.en)})</span></div>` : ''}
+      ${!porFicha[selFicha] && !hijos.length ? `<div class="callout">Esta estructura no tiene modelo 3D en este atlas (el modelo es masculino). Lee su ficha completa abajo.</div>` : ''}
+      <div class="ana-acc">
+        <button class="btn btn-sm" data-acc="enfocar">🎯 Enfocar</button>
+        <button class="btn btn-sm ${aislar ? 'btn-dark' : ''}" data-acc="aislar">🔍 ${aislar ? 'Ver todo' : 'Aislar'}</button>
+        ${selPieza ? '<button class="btn btn-sm" data-acc="ocultar">🙈 Ocultar pieza</button>' : ''}
+        ${TEMA_DE[i.s] ? `<a class="btn btn-sm" href="#/estudio/t/${TEMA_DE[i.s]}?n=3">📖 Tema</a>` : ''}
+        <button class="btn btn-sm" data-acc="soltar">✕</button>
+      </div>
+      ${i.resumen ? `<p class="ana-lead">${enlazar(i.resumen)}</p>` : ''}
+      ${i.ubic ? `<h4>📌 Ubicación</h4><p>${enlazar(i.ubic)}</p>` : ''}
+      ${i.funciones ? `<h4>⚙️ Funciones</h4>${lista(i.funciones.map(enlazar))}` : ''}
+      ${partes ? `<h4>🧩 Partes y estructura</h4><ul class="ana-ul">${partes}</ul>` : ''}
+      ${hijos.length ? `<h4>🔎 Explora sus partes en 3D</h4><div class="ana-quick">${hijos.map(([id, x]) => `<button class="chip chip-btn" data-ir="${id}">${escH(x.n)}</button>`).join('')}</div>` : ''}
+      ${i.micro ? `<h4>🔬 Microscópicamente</h4><p>${enlazar(i.micro)}</p>` : ''}
+      ${i.irrigacion ? `<h4>🩸 Irrigación e inervación</h4><p>${enlazar(i.irrigacion)}</p>` : ''}
+      ${i.fisio ? `<h4>🧠 Cómo funciona</h4><p>${enlazar(i.fisio)}</p>` : ''}
+      ${i.clinica ? `<h4>🏥 Relación clínica</h4><p>${enlazar(i.clinica)}</p>` : ''}
+      ${i.examen ? `<div class="callout key"><b>🎯 Para el examen</b>${lista(i.examen.map(enlazar))}</div>` : ''}
+      ${piezasN ? `<p class="small muted" style="margin-top:10px">${piezasN} pieza${piezasN === 1 ? '' : 's'} 3D en esta estructura.</p>` : ''}`;
+    info.scrollTop = 0;
   }
   info.addEventListener('click', e => {
-    const b = e.target.closest('[data-ir]'); if (!b) return;
-    if (b.dataset.ir === '__nada') { seleccion = null; aplicarAspecto(); pintarInfo(); return; }
-    seleccionar(b.dataset.ir);
+    const b = e.target.closest('[data-ir],[data-acc]'); if (!b) return;
+    if (b.dataset.ir) return seleccionar(b.dataset.ir);
+    const a = b.dataset.acc;
+    if (a === 'soltar') soltar();
+    else if (a === 'enfocar') enfocar(selPieza ? [selPieza] : [...familia(selFicha)].flatMap(x => porFicha[x] || []));
+    else if (a === 'aislar') { aislar = !aislar; aplicarAspecto(); pintarInfo(); if (aislar) enfocar([...familia(selFicha)].flatMap(x => porFicha[x] || [])); }
+    else if (a === 'ocultar' && selPieza) { ocultas.add(selPieza); selPieza = null; aplicarAspecto(); pintarInfo(); }
   });
 
-  // Selección con el puntero (sin confundir con arrastrar)
+  // ---------- puntero: seleccionar, enfocar, información al pasar ----------
   const ray = new THREE.Raycaster(), ptr = new THREE.Vector2();
-  let abajo = null;
-  const pick = e => {
+  const candidatos = () => mallas.filter(m => m.visible && grupos[m.userData.s].visible && m.material.opacity > 0.15 && (m.userData.s !== 'piel' || m.material.opacity > 0.6));
+  function pick(e) {
     const r = renderer.domElement.getBoundingClientRect();
     ptr.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
     ray.setFromCamera(ptr, camera);
-    const cand = mallas.filter(m => m.visible && grupos[m.userData.sys].visible && m.userData.sys !== 'piel' && m.material.opacity > 0.1);
-    return ray.intersectObjects(cand, false)[0]?.object || null;
-  };
-  renderer.domElement.addEventListener('pointerdown', e => { abajo = { x: e.clientX, y: e.clientY }; });
+    return ray.intersectObjects(candidatos(), false)[0] || null;
+  }
+  let abajo = null, ultimoToque = 0;
+  renderer.domElement.addEventListener('pointerdown', e => { abajo = { x: e.clientX, y: e.clientY, t: performance.now() }; stage.focus({ preventScroll: true }); controls.autoRotate = false; $q('#ana-rot').classList.remove('on'); });
   renderer.domElement.addEventListener('pointerup', e => {
-    if (!abajo || Math.hypot(e.clientX - abajo.x, e.clientY - abajo.y) > 6) return;
-    const m = pick(e);
-    if (m) seleccionar(m.userData.id, { enfoque: false }); else { seleccion = null; aplicarAspecto(); pintarInfo(); }
+    if (!abajo || Math.hypot(e.clientX - abajo.x, e.clientY - abajo.y) > 6 || e.button === 2) return;
+    const hit = pick(e);
+    const ahora = performance.now(), doble = ahora - ultimoToque < 320; ultimoToque = ahora;
+    if (hit) {
+      const m = hit.object;
+      if (doble) { enfocar([m], 1.6); return; }
+      seleccionar(m.userData.k, { pieza: m, enfoque: false });
+    } else if (!doble) soltar();
   });
   let ultimoHover = 0;
   renderer.domElement.addEventListener('pointermove', e => {
-    if (e.buttons || performance.now() - ultimoHover < 60) return;
+    if (e.buttons || e.pointerType === 'touch' || performance.now() - ultimoHover < 50) return;
     ultimoHover = performance.now();
-    const m = pick(e), r = stage.getBoundingClientRect();
-    if (m && INFO[m.userData.id]) { tip.hidden = false; tip.textContent = INFO[m.userData.id].n; tip.style.left = (e.clientX - r.left + 14) + 'px'; tip.style.top = (e.clientY - r.top + 10) + 'px'; renderer.domElement.style.cursor = 'pointer'; }
-    else { tip.hidden = true; renderer.domElement.style.cursor = 'grab'; }
+    const hit = pick(e), r = stage.getBoundingClientRect();
+    if (hit) {
+      const u = hit.object.userData;
+      tip.hidden = false; tip.innerHTML = `${escH(u.es)}${INFO[u.k] && INFO[u.k].n !== u.es ? `<span>${escH(INFO[u.k].n)}</span>` : ''}`;
+      const x = e.clientX - r.left, y = e.clientY - r.top;
+      tip.style.left = Math.min(x + 14, r.width - tip.offsetWidth - 8) + 'px'; tip.style.top = (y + 12) + 'px';
+      renderer.domElement.style.cursor = 'pointer';
+    } else { tip.hidden = true; renderer.domElement.style.cursor = 'grab'; }
   });
   renderer.domElement.addEventListener('pointerleave', () => { tip.hidden = true; });
+  renderer.domElement.addEventListener('contextmenu', e => e.preventDefault());
 
-  // Controles del panel
-  root.querySelectorAll('[data-sys]').forEach(cb => cb.onchange = () => { cb.checked ? visibles.add(cb.dataset.sys) : visibles.delete(cb.dataset.sys); aplicarVisibilidad(); });
-  root.querySelector('#ana-piel').oninput = e => { const v = Number(e.target.value); pieles.forEach(p => { p.material.opacity = v; p.visible = v > 0.01; }); };
-  root.querySelectorAll('[name="ana-sexo"]').forEach(r => r.onchange = () => { sexo = r.value; aplicarVisibilidad(); });
-  const bX = root.querySelector('#ana-xray'), bA = root.querySelector('#ana-aislar');
-  bX.onclick = () => { rayosX = !rayosX; bX.classList.toggle('btn-dark', rayosX); aplicarAspecto(); };
-  bA.onclick = () => { aislar = !aislar; bA.classList.toggle('btn-dark', aislar); aplicarAspecto(); if (aislar && !seleccion) window.toast?.('Primero toca una estructura para aislarla'); };
-  root.querySelector('#ana-reset').onclick = () => { seleccion = null; aislar = false; rayosX = false; bA.classList.remove('btn-dark'); bX.classList.remove('btn-dark'); aplicarAspecto(); pintarInfo(); animarA(INICIO.target.clone(), INICIO.pos.clone()); };
-  root.querySelector('#ana-q').addEventListener('change', e => {
-    const q = e.target.value.trim().toLowerCase(); if (!q) return;
-    const id = Object.keys(INFO).find(k => INFO[k].n.toLowerCase() === q) || Object.keys(INFO).find(k => INFO[k].n.toLowerCase().includes(q));
-    if (id) { seleccionar(id); e.target.value = ''; } else window.toast?.('No encontré esa estructura');
+  // ---------- teclado ----------
+  stage.addEventListener('keydown', e => {
+    if (e.target.closest('input')) return;
+    const k = e.key.toLowerCase();
+    const mapa = { 1: 'frente', 2: 'espalda', 3: 'izq', 4: 'der', 5: 'arriba' };
+    if (mapa[k]) irVista(mapa[k]);
+    else if (k === '+' || k === '=') zoom(1);
+    else if (k === '-') zoom(-1);
+    else if (k === 'g') $q('#ana-rot').click();
+    else if (k === 'r') $q('#ana-xray').click();
+    else if (k === 'f' && selFicha) info.querySelector('[data-acc="enfocar"]')?.click();
+    else if (k === 'h' && selPieza) info.querySelector('[data-acc="ocultar"]')?.click();
+    else if (k === '0') $q('#ana-reset').click();
+    else if (k === 'escape') soltar();
+    else if (k.startsWith('arrow')) {
+      const ang = 0.12, off = camera.position.clone().sub(controls.target);
+      const sph = new THREE.Spherical().setFromVector3(off);
+      if (k === 'arrowleft') sph.theta -= ang; if (k === 'arrowright') sph.theta += ang;
+      if (k === 'arrowup') sph.phi = Math.max(0.1, sph.phi - ang); if (k === 'arrowdown') sph.phi = Math.min(Math.PI - 0.1, sph.phi + ang);
+      camera.position.copy(controls.target).add(new THREE.Vector3().setFromSpherical(sph)); pedirRender();
+    } else return;
+    e.preventDefault();
   });
+  function zoom(dir) {
+    const off = camera.position.clone().sub(controls.target);
+    const d = THREE.MathUtils.clamp(off.length() * (dir > 0 ? 0.72 : 1.38), controls.minDistance, controls.maxDistance);
+    animarA(controls.target.clone(), controls.target.clone().add(off.setLength(d)), 320);
+  }
 
-  // Recorrido guiado
-  const tourBox = root.querySelector('#ana-tourbox');
+  // ---------- barra de herramientas y panel ----------
+  root.querySelectorAll('[data-vista]').forEach(b => b.onclick = () => irVista(b.dataset.vista));
+  root.querySelectorAll('[data-z]').forEach(b => b.onclick = () => zoom(Number(b.dataset.z)));
+  root.querySelectorAll('[data-reg]').forEach(b => b.onclick = () => irRegion(b.dataset.reg));
+  $q('#ana-rot').onclick = e => { controls.autoRotate = !controls.autoRotate; e.currentTarget.classList.toggle('on', controls.autoRotate); };
+  $q('#ana-reset').onclick = () => { soltar(); animarA(INICIO.target.clone(), INICIO.pos.clone()); };
+  $q('#ana-full').onclick = () => { const el = root.querySelector('.ana'); document.fullscreenElement ? document.exitFullscreen() : (el.requestFullscreen?.() || el.webkitRequestFullscreen?.()); };
+  root.querySelectorAll('[data-sys]').forEach(cb => cb.onchange = async () => {
+    const s = cb.dataset.sys;
+    if (cb.checked) { visibles.add(s); aplicarVisibilidad(); if (estado[s] !== 'listo') await cargarSistema(s); }
+    else { visibles.delete(s); aplicarVisibilidad(); }
+  });
+  root.querySelectorAll('[data-op]').forEach(r => r.oninput = () => { opSis[r.dataset.op] = Number(r.value); aplicarAspecto(); });
+  const bX = $q('#ana-xray');
+  bX.onclick = () => { rayosX = !rayosX; bX.classList.toggle('btn-dark', rayosX); aplicarAspecto(); };
+  $q('#ana-ocultas').onclick = () => { ocultas.clear(); aplicarAspecto(); };
+
+  // ---------- buscador (fichas + todas las piezas) ----------
+  const qIn = $q('#ana-q'), res = $q('#ana-res');
+  let resultados = [], activo = 0;
+  function buscar() {
+    const q = norm(qIn.value.trim());
+    if (q.length < 2) { res.hidden = true; return; }
+    const fichas = Object.entries(INFO).filter(([id, x]) => norm(x.n).includes(q) || (x.alias || []).some(a => norm(a).includes(q))).slice(0, 8).map(([id, x]) => ({ t: 'f', id, n: x.n, s: x.s }));
+    const piezas = [];
+    if (manifiesto) for (let i = 0; i < manifiesto.partes.length && piezas.length < 10; i++) {
+      const p = manifiesto.partes[i];
+      if (norm(p[2]).includes(q) || norm(p[3]).includes(q)) piezas.push({ t: 'p', i, n: p[2], s: p[0], k: p[1] });
+    }
+    resultados = [...fichas, ...piezas]; activo = 0;
+    res.hidden = false;
+    res.innerHTML = resultados.length ? resultados.map((r, j) => `<button class="ana-r ${j === 0 ? 'on' : ''}" data-j="${j}"><span class="ana-dot" style="background:${SISTEMAS[r.s]?.color || '#999'}"></span><span>${escH(r.n)}</span><em>${r.t === 'f' ? 'ficha' : 'pieza'}</em></button>`).join('') : '<div class="ana-r muted">Sin resultados</div>';
+  }
+  async function elegir(j) {
+    const r = resultados[j]; if (!r) return;
+    res.hidden = true; qIn.value = ''; qIn.blur();
+    if (r.t === 'f') return seleccionar(r.id);
+    if (estado[r.s] !== 'listo') { visibles.add(r.s); $q(`[data-sys="${r.s}"]`).checked = true; aplicarVisibilidad(); await cargarSistema(r.s, { mostrarCaja: true }); }
+    const m = mallas.find(x => x.userData.i === r.i);
+    if (m) { ocultas.delete(m); seleccionar(m.userData.k, { pieza: m }); }
+  }
+  qIn.addEventListener('input', buscar);
+  qIn.addEventListener('keydown', e => {
+    if (res.hidden) return;
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { activo = (activo + (e.key === 'ArrowDown' ? 1 : -1) + resultados.length) % resultados.length; res.querySelectorAll('.ana-r').forEach((b, j) => b.classList.toggle('on', j === activo)); e.preventDefault(); }
+    else if (e.key === 'Enter') { elegir(activo); e.preventDefault(); }
+    else if (e.key === 'Escape') res.hidden = true;
+  });
+  res.addEventListener('pointerdown', e => { const b = e.target.closest('[data-j]'); if (b) { e.preventDefault(); elegir(Number(b.dataset.j)); } });
+  qIn.addEventListener('blur', () => setTimeout(() => { res.hidden = true; }, 150));
+
+  // ---------- recorrido guiado ----------
+  const tourBox = $q('#ana-tourbox');
   const pasoTour = () => {
     if (tourI < 0 || tourI >= TOUR.length) { tourBox.hidden = true; tourI = -1; return; }
     const p = TOUR[tourI]; seleccionar(p.id);
@@ -396,23 +457,47 @@ export function montar(root) {
       <div class="row"><button class="btn btn-sm" data-t="salir">Salir</button><span class="spacer"></span>${tourI > 0 ? '<button class="btn btn-sm" data-t="ant">← Anterior</button>' : ''}<button class="btn btn-primary btn-sm" data-t="sig">${tourI < TOUR.length - 1 ? 'Siguiente →' : 'Terminar'}</button></div>`;
   };
   tourBox.addEventListener('click', e => { const b = e.target.closest('[data-t]'); if (!b) return; tourI = b.dataset.t === 'salir' ? -1 : tourI + (b.dataset.t === 'sig' ? 1 : -1); pasoTour(); });
-  root.querySelector('#ana-tour').onclick = () => { tourI = 0; pasoTour(); };
+  $q('#ana-tour').onclick = () => { tourI = 0; pasoTour(); };
 
-  // Tamaño y bucle de dibujo
-  const ajustar = () => { const w = stage.clientWidth, h = stage.clientHeight; if (!w || !h) return; renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix(); };
+  // ---------- tamaño, etiqueta y bucle de dibujo (solo dibuja cuando algo cambia) ----------
+  const ajustar = () => { const w = stage.clientWidth, h = stage.clientHeight; if (!w || !h) return; renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix(); pedirRender(); };
   const ro = new ResizeObserver(ajustar); ro.observe(stage); ajustar();
+  controls.addEventListener('change', pedirRender);
+  const centro = new THREE.Vector3(), cajaTmp = new THREE.Box3();
+  function moverEtiqueta() {
+    const m = selPieza || (selFicha && porFicha[selFicha]?.[0]);
+    if (!m || !m.visible || !grupos[m.userData.s].visible) { label.hidden = true; return; }
+    const objs = selPieza ? [selPieza] : [...familia(selFicha)].flatMap(x => porFicha[x] || []);
+    cajaTmp.makeEmpty(); objs.forEach(o => cajaTmp.expandByObject(o)); cajaTmp.getCenter(centro);
+    centro.y = cajaTmp.max.y; centro.project(camera);
+    if (centro.z > 1) { label.hidden = true; return; }
+    label.hidden = false;
+    label.textContent = selPieza ? selPieza.userData.es : (INFO[selFicha]?.n || selFicha);
+    label.style.left = ((centro.x + 1) / 2 * stage.clientWidth) + 'px';
+    label.style.top = ((1 - centro.y) / 2 * stage.clientHeight) + 'px';
+  }
   let vivo = true;
   const bucle = now => {
     if (!vivo) return;
-    if (!root.isConnected) { vivo = false; ro.disconnect(); controls.dispose(); renderer.dispose(); mallas.forEach(m => { m.geometry.dispose(); m.material.dispose(); }); return; }
+    if (!root.isConnected) {
+      vivo = false; ro.disconnect(); controls.dispose();
+      mallas.forEach(m => { m.geometry.dispose(); m.material.dispose(); }); scene.environment?.dispose(); pmrem.dispose(); renderer.dispose();
+      return;
+    }
     if (anim) {
-      const k = Math.min(1, (now - anim.t0) / anim.d), e = k < 0.5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2;
+      const k = Math.min(1, (now - anim.t0) / anim.d), e = k < 0.5 ? 4 * k * k * k : 1 - Math.pow(-2 * k + 2, 3) / 2;
       controls.target.lerpVectors(anim.fromT, anim.target, e); camera.position.lerpVectors(anim.fromP, anim.pos, e);
       if (k >= 1) anim = null;
+      necesitaRender = true;
     }
-    controls.update(); renderer.render(scene, camera);
+    const cambio = controls.update();
+    if (cambio || necesitaRender || controls.autoRotate) {
+      renderer.render(scene, camera); necesitaRender = false;
+      if (selFicha) moverEtiqueta(); else label.hidden = true;
+    }
     requestAnimationFrame(bucle);
   };
-  aplicarVisibilidad(); aplicarAspecto(); pintarInfo(); requestAnimationFrame(bucle);
-  return { seleccionar, mallas: () => mallas.length, estructuras: () => new Set(mallas.map(m => m.userData.id)).size };
+  pintarInfo(); requestAnimationFrame(bucle);
+  iniciarCarga();
+  return { seleccionar, mallas: () => mallas.length, estructuras: () => Object.keys(porFicha).length, estado: () => ({ ...estado }), _debug: { scene, camera, controls, porFicha, mallas } };
 }

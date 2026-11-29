@@ -342,9 +342,9 @@ function renderDashboard(view, temas) {
         <div class="small muted">${ok}/${ts.length} temas${media !== null ? ` · promedio ${media}%` : ''}</div></a>`;
     }).join('')}</div>
     <a class="card card-pad sim-card ana-promo" href="#/estudio/anatomia" style="margin-top:14px">
-      <div class="ana-promo-ico">🫀</div>
-      <div><h3 class="section-title" style="margin:0 0 4px">Atlas 3D del cuerpo humano</h3>
-        <div class="muted small">Explora en 3D huesos, órganos, vasos y nervios: toca cada parte para ver su función, sus partes y lo que más preguntan en el examen.</div></div>
+      <img class="ana-promo-ico" src="/anatomia/logo.svg" alt="" width="56" height="56">
+      <div><h3 class="section-title" style="margin:0 0 4px">CORPUS · Atlas 3D del cuerpo humano</h3>
+        <div class="muted small">Modelo anatómico real con más de 2.000 piezas: huesos, músculos, órganos, vasos y nervios. Toca cada estructura para ver su ficha completa y lo que más preguntan en el examen.</div></div>
       <span class="btn btn-primary">Explorar</span>
     </a>
     <div class="card card-pad sim-card" style="margin-top:14px">
@@ -400,7 +400,7 @@ function renderMateria(view, temas, m) {
   view.innerHTML = `${headEstudio(`${M.emoji} ${M.nombre}`)}
     <div class="card card-pad"><div class="muted">${M.refuerzo ? 'Matemática no es materia del examen para Medicina, pero refuerza el razonamiento numérico y los cálculos de Química.' :
       `En el examen: <b>${M.preguntas} preguntas</b> de ${M.pts} puntos (${M.preguntas * M.pts} pts en total).`}</div>
-      ${m === 'bio' ? '<a class="btn btn-sm" href="#/estudio/anatomia" style="margin-top:10px">🫀 Abrir el atlas 3D del cuerpo humano</a>' : ''}</div>
+      ${m === 'bio' ? '<a class="btn btn-sm" href="#/estudio/anatomia" style="margin-top:10px"><img src="/anatomia/logo.svg" alt="" width="18" height="18" style="vertical-align:-4px;margin-right:6px">Abrir CORPUS, el atlas 3D</a>' : ''}</div>
     <div class="card" style="margin-top:14px">${ts.map((t, i) => {
       const pr = S.progress.get(t.id) || {};
       return `<a class="topic-row" href="#/estudio/t/${t.id}">
@@ -455,9 +455,9 @@ function renderTema(view, temas, id, q) {
 
 // ---------- atlas 3D de anatomía ----------
 async function renderAnatomia(view) {
-  view.innerHTML = `${headEstudio('🫀 Atlas 3D del cuerpo humano')}<div id="ana-root"><div class="card card-pad muted">Cargando el modelo 3D…</div></div>`;
+  view.innerHTML = `${headEstudio('<img src="/anatomia/logo.svg" alt="" width="28" height="28" style="vertical-align:-6px;margin-right:8px;border-radius:8px">CORPUS · Atlas 3D')}<div id="ana-root"><div class="card card-pad muted">Cargando el modelo 3D…</div></div>`;
   try {
-    const { montar } = await import('/anatomia/visor.js?v=1');
+    const { montar } = await import('/anatomia/visor.js?v=2');
     const root = $('#ana-root', view); if (!root) return;
     window.__anatomia = montar(root);
   } catch (e) {

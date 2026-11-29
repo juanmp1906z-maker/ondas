@@ -1,160 +1,98 @@
-/* Atlas 3D de Ondas — información de cada estructura (contenido original, nivel bachillerato / ingreso a Medicina). */
+/* CORPUS · Atlas 3D de Ondas — capas, colores, recorrido y fichas de cada estructura.
+   Las fichas son contenido original (nivel preuniversitario / ingreso a Medicina). */
+import { FICHAS_ORGANOS } from './fichas-organos.js';
+import { FICHAS_NERVIOSO } from './fichas-nervioso.js';
+import { FICHAS_LOCOMOTOR } from './fichas-locomotor.js';
+
+// defecto: se descarga y muestra al abrir · op: opacidad inicial
 export const SISTEMAS = {
-  piel:         { nombre: 'Piel (silueta)',        color: '#f1c7a8' },
-  oseo:         { nombre: 'Sistema óseo',          color: '#efe7d6' },
-  muscular:     { nombre: 'Sistema muscular',      color: '#c8504f' },
-  nervioso:     { nombre: 'Sistema nervioso',      color: '#f4a7b9' },
-  circulatorio: { nombre: 'Sistema circulatorio',  color: '#d9534f' },
-  respiratorio: { nombre: 'Sistema respiratorio',  color: '#f2a0a0' },
-  digestivo:    { nombre: 'Sistema digestivo',     color: '#e39a7f' },
-  urinario:     { nombre: 'Sistema urinario',      color: '#e8b04b' },
-  endocrino:    { nombre: 'Sistema endocrino',     color: '#e0a030' },
-  linfatico:    { nombre: 'Sistema linfático e inmune', color: '#7fb77e' },
-  reproductor:  { nombre: 'Sistema reproductor',   color: '#c77dba' },
+  piel:         { nombre: 'Piel',                    color: '#e3b597', defecto: true, op: 0.14 },
+  oseo:         { nombre: 'Esqueleto',               color: '#e9dfc8', defecto: true },
+  corazon:      { nombre: 'Corazón y grandes vasos', color: '#b3263a', defecto: true },
+  respiratorio: { nombre: 'Respiratorio',            color: '#e79aa3', defecto: true, op: 0.9 },
+  digestivo:    { nombre: 'Digestivo',               color: '#d9876d', defecto: true },
+  urinario:     { nombre: 'Urinario',                color: '#d9a441', defecto: true },
+  nervioso:     { nombre: 'Encéfalo y nervios',      color: '#f0b9b4', defecto: true },
+  endocrino:    { nombre: 'Endocrino',               color: '#e08a2e', defecto: true },
+  linfatico:    { nombre: 'Linfático e inmune',      color: '#7a4a8c', defecto: true },
+  reproductor:  { nombre: 'Reproductor',             color: '#c97fa8', defecto: true },
+  sentidos:     { nombre: 'Ojos y oído',             color: '#7fb0d9' },
+  arterias:     { nombre: 'Arterias',                color: '#d8323c' },
+  venas:        { nombre: 'Venas',                   color: '#3d64c8' },
+  muscular:     { nombre: 'Músculos y tendones',     color: '#b8463f' },
 };
 
-export const INFO = {
-  /* ---------------- NERVIOSO ---------------- */
-  'cerebro': { n: 'Cerebro', s: 'nervioso', f: 'Centro del pensamiento, la memoria, el lenguaje, las emociones y el control voluntario del cuerpo. Está dividido en dos hemisferios unidos por el cuerpo calloso; cada hemisferio controla el lado contrario del cuerpo.', partes: ['lobulo-frontal', 'lobulo-parietal', 'lobulo-temporal', 'lobulo-occipital'], dato: 'La corteza cerebral (sustancia gris) tiene los cuerpos de las neuronas; la sustancia blanca, los axones mielinizados. Protección: cráneo, meninges y líquido cefalorraquídeo.' },
-  'lobulo-frontal': { n: 'Lóbulo frontal', s: 'nervioso', p: 'cerebro', f: 'Razonamiento, planificación, toma de decisiones, personalidad y movimiento voluntario (corteza motora primaria). Contiene el área de Broca, que produce el lenguaje hablado.', dato: 'Una lesión del área de Broca impide hablar con fluidez aunque se comprenda el lenguaje (afasia de Broca).' },
-  'lobulo-parietal': { n: 'Lóbulo parietal', s: 'nervioso', p: 'cerebro', f: 'Recibe e integra las sensaciones del cuerpo: tacto, dolor, temperatura, presión y posición (corteza somatosensorial).', dato: 'Está detrás de la cisura de Rolando (central), que lo separa del lóbulo frontal.' },
-  'lobulo-temporal': { n: 'Lóbulo temporal', s: 'nervioso', p: 'cerebro', f: 'Audición, memoria y comprensión del lenguaje (área de Wernicke). En su cara interna está el hipocampo, clave para formar recuerdos.', dato: 'Lesión del área de Wernicke: se habla con fluidez pero sin sentido y no se comprende el lenguaje.' },
-  'lobulo-occipital': { n: 'Lóbulo occipital', s: 'nervioso', p: 'cerebro', f: 'Procesa la información visual (corteza visual primaria): forma, color y movimiento.', dato: 'Un golpe fuerte en la nuca puede causar alteraciones visuales aunque los ojos estén sanos.' },
-  'cerebelo': { n: 'Cerebelo', s: 'nervioso', f: 'Coordina los movimientos, mantiene el equilibrio y la postura, y ajusta la precisión de los movimientos aprendidos.', dato: 'El alcohol altera el cerebelo: por eso causa falta de equilibrio y coordinación.' },
-  'tronco-encefalico': { n: 'Tronco encefálico (mesencéfalo, protuberancia y bulbo raquídeo)', s: 'nervioso', f: 'Conecta el cerebro con la médula espinal. El bulbo raquídeo controla funciones vitales automáticas: respiración, ritmo cardíaco, presión arterial, tos, deglución y vómito.', dato: 'Una lesión en el bulbo raquídeo puede ser mortal porque ahí están los centros respiratorio y cardiovascular.' },
-  'hipotalamo': { n: 'Hipotálamo', s: 'nervioso', f: 'Regula la temperatura, el hambre, la sed, el sueño y las emociones, y controla a la hipófisis: es el puente entre el sistema nervioso y el endocrino.', dato: 'Produce la oxitocina y la ADH, que luego se liberan desde la neurohipófisis.' },
-  'medula-espinal': { n: 'Médula espinal', s: 'nervioso', f: 'Conduce los impulsos entre el encéfalo y el resto del cuerpo y es el centro de los actos reflejos (arco reflejo).', partes: ['Sustancia gris (forma de H o mariposa)', 'Sustancia blanca (vías ascendentes y descendentes)', '31 pares de nervios raquídeos'], dato: 'Está protegida por las vértebras y las meninges. Una lesión cervical puede causar tetraplejía; una lumbar, paraplejía.' },
-  'nervios': { n: 'Nervios periféricos', s: 'nervioso', f: 'Llevan información sensitiva hacia el sistema nervioso central y órdenes motoras hacia músculos y glándulas. Aquí se muestran el plexo braquial (brazos) y el nervio ciático (piernas).', partes: ['12 pares de nervios craneales', '31 pares de nervios raquídeos', 'Nervio ciático: el más largo y grueso del cuerpo'], dato: 'El sistema nervioso periférico tiene una división somática (voluntaria) y otra autónoma (simpática y parasimpática).' },
-
-  /* ---------------- CIRCULATORIO ---------------- */
-  'corazon': { n: 'Corazón', s: 'circulatorio', f: 'Bomba muscular de cuatro cavidades que impulsa la sangre: el lado derecho la envía a los pulmones (circulación menor) y el izquierdo a todo el cuerpo (circulación mayor). Late unas 60 a 100 veces por minuto.', partes: ['auricula-derecha', 'ventriculo-derecho', 'auricula-izquierda', 'ventriculo-izquierdo'], dato: 'Válvulas: tricúspide (derecha), mitral o bicúspide (izquierda), pulmonar y aórtica. El marcapasos natural es el nódulo sinoauricular.' },
-  'auricula-derecha': { n: 'Aurícula derecha', s: 'circulatorio', p: 'corazon', f: 'Recibe la sangre pobre en oxígeno del cuerpo por las venas cavas superior e inferior y la pasa al ventrículo derecho por la válvula tricúspide.', dato: 'En su pared está el nódulo sinoauricular, que inicia cada latido.' },
-  'ventriculo-derecho': { n: 'Ventrículo derecho', s: 'circulatorio', p: 'corazon', f: 'Bombea la sangre pobre en oxígeno hacia los pulmones a través de la arteria pulmonar.', dato: 'Su pared es más delgada que la del ventrículo izquierdo porque solo impulsa la sangre hasta los pulmones.' },
-  'auricula-izquierda': { n: 'Aurícula izquierda', s: 'circulatorio', p: 'corazon', f: 'Recibe la sangre oxigenada que llega de los pulmones por las cuatro venas pulmonares y la pasa al ventrículo izquierdo por la válvula mitral.', dato: 'Las venas pulmonares son las únicas venas del adulto que llevan sangre oxigenada.' },
-  'ventriculo-izquierdo': { n: 'Ventrículo izquierdo', s: 'circulatorio', p: 'corazon', f: 'La cavidad más fuerte: bombea la sangre oxigenada hacia todo el cuerpo a través de la arteria aorta.', dato: 'Tiene la pared más gruesa del corazón. Forma la punta (ápex), que apunta hacia abajo y a la izquierda.' },
-  'aorta': { n: 'Arteria aorta', s: 'circulatorio', f: 'La arteria más grande del cuerpo. Sale del ventrículo izquierdo, forma el cayado aórtico y desciende junto a la columna, repartiendo sangre oxigenada a todo el organismo.', partes: ['Aorta ascendente', 'Cayado aórtico (de él salen el tronco braquiocefálico, la carótida y la subclavia izquierdas)', 'Aorta torácica y abdominal', 'Se divide en las arterias ilíacas'], dato: 'Las arterias salen del corazón y tienen paredes gruesas y elásticas.' },
-  'arterias': { n: 'Arterias principales', s: 'circulatorio', f: 'Llevan la sangre desde el corazón hacia los órganos: carótidas (cabeza y cerebro), subclavias y braquiales (brazos), ilíacas y femorales (piernas).', dato: 'El pulso se toma en arterias superficiales: radial (muñeca) y carótida (cuello).' },
-  'vena-cava': { n: 'Venas cavas superior e inferior', s: 'circulatorio', f: 'Las venas más grandes: devuelven la sangre pobre en oxígeno de la parte superior e inferior del cuerpo a la aurícula derecha.', dato: 'La vena cava inferior pasa junto al hígado y atraviesa el diafragma.' },
-  'venas': { n: 'Venas principales', s: 'circulatorio', f: 'Devuelven la sangre al corazón: yugulares (cabeza), subclavias y braquiales (brazos), ilíacas y femorales (piernas). Tienen válvulas que impiden el retroceso de la sangre.', dato: 'Las várices se producen cuando fallan las válvulas de las venas de las piernas.' },
-  'arteria-pulmonar': { n: 'Arteria pulmonar', s: 'circulatorio', f: 'Sale del ventrículo derecho y lleva la sangre pobre en oxígeno a los pulmones para que se oxigene.', dato: 'Es una arteria que lleva sangre desoxigenada: arteria = sale del corazón, sin importar el oxígeno.' },
-  'venas-pulmonares': { n: 'Venas pulmonares', s: 'circulatorio', f: 'Cuatro venas que llevan la sangre ya oxigenada desde los pulmones hasta la aurícula izquierda.', dato: 'Con la arteria pulmonar forman la circulación menor o pulmonar.' },
-
-  /* ---------------- RESPIRATORIO ---------------- */
-  'laringe': { n: 'Laringe', s: 'respiratorio', f: 'Conduce el aire hacia la tráquea y contiene las cuerdas vocales, que producen la voz. La epiglotis la cierra al tragar para que el alimento no pase a las vías respiratorias.', dato: 'La "manzana de Adán" es el cartílago tiroides de la laringe.' },
-  'traquea': { n: 'Tráquea', s: 'respiratorio', f: 'Tubo de unos 12 cm reforzado con anillos de cartílago en forma de C que mantiene abierta la vía aérea. Su epitelio tiene cilios y moco que atrapan partículas.', dato: 'Se divide en dos bronquios principales a la altura de la carina.' },
-  'bronquios': { n: 'Bronquios y bronquiolos', s: 'respiratorio', f: 'Se ramifican desde la tráquea como un árbol dentro de cada pulmón y terminan en los bronquiolos, que llevan el aire a los alvéolos.', dato: 'En el asma, los bronquiolos se inflaman y se contraen, dificultando el paso del aire.' },
-  'pulmon-derecho': { n: 'Pulmón derecho', s: 'respiratorio', f: 'Órgano del intercambio de gases: en sus alvéolos el oxígeno pasa a la sangre y el dióxido de carbono sale de ella por difusión (hematosis).', partes: ['pulmon-der-superior', 'pulmon-der-medio', 'pulmon-der-inferior'], dato: 'El pulmón derecho tiene 3 lóbulos y el izquierdo 2 (deja espacio al corazón). Están cubiertos por la pleura.' },
-  'pulmon-der-superior': { n: 'Lóbulo superior derecho', s: 'respiratorio', p: 'pulmon-derecho', f: 'Parte superior del pulmón derecho, separada del lóbulo medio por la cisura horizontal.', dato: 'Contiene millones de alvéolos rodeados de capilares.' },
-  'pulmon-der-medio': { n: 'Lóbulo medio derecho', s: 'respiratorio', p: 'pulmon-derecho', f: 'Lóbulo exclusivo del pulmón derecho, entre las cisuras horizontal y oblicua.', dato: 'El pulmón izquierdo no tiene lóbulo medio: en su lugar tiene la língula.' },
-  'pulmon-der-inferior': { n: 'Lóbulo inferior derecho', s: 'respiratorio', p: 'pulmon-derecho', f: 'Base del pulmón derecho, apoyada sobre el diafragma.', dato: 'Es una zona frecuente de neumonías por aspiración.' },
-  'pulmon-izquierdo': { n: 'Pulmón izquierdo', s: 'respiratorio', f: 'Intercambia gases igual que el derecho, pero es algo más pequeño porque comparte espacio con el corazón (escotadura cardíaca).', partes: ['pulmon-izq-superior', 'pulmon-izq-inferior'], dato: 'Tiene 2 lóbulos separados por la cisura oblicua.' },
-  'pulmon-izq-superior': { n: 'Lóbulo superior izquierdo', s: 'respiratorio', p: 'pulmon-izquierdo', f: 'Parte superior del pulmón izquierdo; incluye la língula, que equivale al lóbulo medio derecho.', dato: 'La escotadura cardíaca deja espacio al corazón.' },
-  'pulmon-izq-inferior': { n: 'Lóbulo inferior izquierdo', s: 'respiratorio', p: 'pulmon-izquierdo', f: 'Base del pulmón izquierdo, sobre el diafragma.', dato: 'Los alvéolos producen surfactante, que evita que se colapsen.' },
-  'diafragma': { n: 'Diafragma', s: 'respiratorio', f: 'Músculo en forma de cúpula que separa el tórax del abdomen. Es el principal músculo de la respiración.', dato: 'En la inspiración se contrae y desciende (aumenta el volumen del tórax y baja la presión); en la espiración se relaja y sube.' },
-
-  /* ---------------- DIGESTIVO ---------------- */
-  'esofago': { n: 'Esófago', s: 'digestivo', f: 'Tubo muscular de unos 25 cm que lleva el bolo alimenticio de la faringe al estómago mediante movimientos peristálticos.', dato: 'El esfínter esofágico inferior (cardias) evita el reflujo del ácido del estómago.' },
-  'estomago': { n: 'Estómago', s: 'digestivo', f: 'Almacena el alimento y lo mezcla con el jugo gástrico (ácido clorhídrico y pepsina) para iniciar la digestión de las proteínas. Forma el quimo.', partes: ['estomago-fundus', 'estomago-cuerpo', 'estomago-antro'], dato: 'pH ≈ 2. Esfínteres: cardias (entrada) y píloro (salida). La bacteria Helicobacter pylori causa gastritis y úlceras.' },
-  'estomago-fundus': { n: 'Fondo (fundus) gástrico', s: 'digestivo', p: 'estomago', f: 'Parte superior del estómago, junto al cardias; suele contener aire.', dato: 'Sus glándulas producen ácido y pepsinógeno.' },
-  'estomago-cuerpo': { n: 'Cuerpo gástrico', s: 'digestivo', p: 'estomago', f: 'La porción más grande: aquí se mezcla el alimento con el jugo gástrico.', dato: 'Las células parietales producen HCl; las principales, pepsinógeno.' },
-  'estomago-antro': { n: 'Antro y píloro', s: 'digestivo', p: 'estomago', f: 'Parte final que tritura el quimo y lo deja pasar poco a poco al duodeno a través del esfínter pilórico.', dato: 'El píloro regula el vaciamiento del estómago.' },
-  'higado': { n: 'Hígado', s: 'digestivo', f: 'La glándula más grande del cuerpo (≈1,5 kg). Produce bilis, almacena glucógeno, vitaminas y hierro, sintetiza proteínas de la sangre, destoxifica sustancias y fabrica la urea.', partes: ['higado-derecho', 'higado-izquierdo'], dato: 'Su unidad funcional es el lobulillo hepático. Recibe sangre de la vena porta (desde el intestino) y de la arteria hepática.' },
-  'higado-derecho': { n: 'Lóbulo hepático derecho', s: 'digestivo', p: 'higado', f: 'El lóbulo más grande del hígado; bajo él se apoya la vesícula biliar.', dato: 'Está bajo las costillas derechas, protegido por la caja torácica.' },
-  'higado-izquierdo': { n: 'Lóbulo hepático izquierdo', s: 'digestivo', p: 'higado', f: 'Lóbulo más pequeño que se extiende hacia la izquierda, sobre el estómago.', dato: 'Los lóbulos están separados por el ligamento falciforme.' },
-  'vesicula': { n: 'Vesícula biliar', s: 'digestivo', f: 'Almacena y concentra la bilis producida por el hígado y la libera al duodeno cuando llegan grasas.', dato: 'La bilis no es una enzima: emulsiona las grasas. Los cálculos biliares pueden obstruirla.' },
-  'pancreas': { n: 'Páncreas', s: 'digestivo', f: 'Glándula mixta. Exocrina: produce jugo pancreático (lipasa, amilasa, tripsina y bicarbonato) que vierte al duodeno. Endocrina: sus islotes de Langerhans producen insulina y glucagón.', dato: 'Insulina (células β) baja la glucosa; glucagón (células α) la sube.' },
-  'intestino-delgado': { n: 'Intestino delgado', s: 'digestivo', f: 'Tubo de 6-7 m donde termina la digestión y se absorbe la mayor parte de los nutrientes gracias a sus vellosidades y microvellosidades.', partes: ['duodeno', 'yeyuno', 'ileon'], dato: 'En el duodeno desembocan la bilis y el jugo pancreático.' },
-  'duodeno': { n: 'Duodeno', s: 'digestivo', p: 'intestino-delgado', f: 'Primera porción (≈25 cm), en forma de C alrededor de la cabeza del páncreas. Recibe la bilis y el jugo pancreático.', dato: 'Aquí el quimo se neutraliza con bicarbonato.' },
-  'yeyuno': { n: 'Yeyuno', s: 'digestivo', p: 'intestino-delgado', f: 'Porción media: gran absorción de azúcares, aminoácidos y ácidos grasos.', dato: 'Tiene muchos pliegues circulares y vellosidades.' },
-  'ileon': { n: 'Íleon', s: 'digestivo', p: 'intestino-delgado', f: 'Porción final: absorbe la vitamina B12 y las sales biliares y se une al intestino grueso por la válvula ileocecal.', dato: 'Contiene placas de Peyer (tejido linfático).' },
-  'intestino-grueso': { n: 'Intestino grueso', s: 'digestivo', f: 'Absorbe agua y sales, alberga la flora intestinal (que produce vitamina K) y forma y almacena las heces.', partes: ['ciego', 'apendice', 'colon-ascendente', 'colon-transverso', 'colon-descendente', 'colon-sigmoide', 'recto'], dato: 'Mide ≈1,5 m. Su recorrido enmarca al intestino delgado.' },
-  'ciego': { n: 'Ciego', s: 'digestivo', p: 'intestino-grueso', f: 'Primera porción del intestino grueso, en forma de bolsa, donde llega el íleon.', dato: 'De él cuelga el apéndice.' },
-  'apendice': { n: 'Apéndice vermiforme', s: 'digestivo', p: 'intestino-grueso', f: 'Pequeño tubo cerrado con tejido linfático; participa en la inmunidad intestinal.', dato: 'Su inflamación (apendicitis) causa dolor en la fosa ilíaca derecha y suele requerir cirugía.' },
-  'colon-ascendente': { n: 'Colon ascendente', s: 'digestivo', p: 'intestino-grueso', f: 'Sube por el lado derecho del abdomen absorbiendo agua.', dato: 'Gira bajo el hígado (ángulo hepático).' },
-  'colon-transverso': { n: 'Colon transverso', s: 'digestivo', p: 'intestino-grueso', f: 'Cruza el abdomen de derecha a izquierda, bajo el estómago.', dato: 'Es la porción más móvil del colon.' },
-  'colon-descendente': { n: 'Colon descendente', s: 'digestivo', p: 'intestino-grueso', f: 'Baja por el lado izquierdo del abdomen; las heces se vuelven más sólidas.', dato: 'Gira junto al bazo (ángulo esplénico).' },
-  'colon-sigmoide': { n: 'Colon sigmoide', s: 'digestivo', p: 'intestino-grueso', f: 'Porción en forma de S que conecta el colon descendente con el recto.', dato: 'Es un lugar frecuente de divertículos.' },
-  'recto': { n: 'Recto y ano', s: 'digestivo', p: 'intestino-grueso', f: 'Almacena las heces hasta la defecación, que se controla con los esfínteres anales (interno involuntario y externo voluntario).', dato: 'La defecación es un reflejo que se puede controlar voluntariamente.' },
-
-  /* ---------------- URINARIO ---------------- */
-  'rinon-derecho': { n: 'Riñón derecho', s: 'urinario', f: 'Filtra la sangre, elimina desechos (urea, creatinina) y regula el agua, las sales, el pH y la presión arterial. Produce la orina.', partes: ['Corteza renal (glomérulos)', 'Médula renal (pirámides)', 'Pelvis renal', 'Unidad funcional: la nefrona (≈1 millón por riñón)'], dato: 'Está un poco más abajo que el izquierdo porque el hígado lo empuja. Produce eritropoyetina y renina.' },
-  'rinon-izquierdo': { n: 'Riñón izquierdo', s: 'urinario', f: 'Igual que el derecho: filtra unos 180 litros de plasma al día y forma entre 1 y 2 litros de orina.', partes: ['Corteza renal', 'Médula renal', 'Pelvis renal', 'Nefronas'], dato: 'La nefrona: glomérulo + cápsula de Bowman (filtración), túbulos y asa de Henle (reabsorción), túbulo colector (concentración con ADH).' },
-  'ureteres': { n: 'Uréteres', s: 'urinario', f: 'Dos tubos de unos 25 cm que llevan la orina desde la pelvis renal hasta la vejiga mediante peristaltismo.', dato: 'Los cálculos renales pueden atascarse en ellos y causar cólico renal.' },
-  'vejiga': { n: 'Vejiga urinaria', s: 'urinario', f: 'Bolsa muscular elástica que almacena la orina (unos 400-600 mL) hasta la micción.', dato: 'Su pared es el músculo detrusor; el deseo de orinar aparece con unos 200-300 mL.' },
-  'uretra': { n: 'Uretra', s: 'urinario', f: 'Conducto que lleva la orina desde la vejiga al exterior. En el hombre también conduce el semen.', dato: 'La uretra femenina es más corta (≈4 cm), por eso las infecciones urinarias son más frecuentes en mujeres.' },
-
-  /* ---------------- ENDOCRINO ---------------- */
-  'hipofisis': { n: 'Hipófisis', s: 'endocrino', f: 'La "glándula maestra": controla a otras glándulas. Adenohipófisis: GH, TSH, ACTH, FSH, LH y prolactina. Neurohipófisis: libera oxitocina y ADH.', dato: 'Está en la silla turca del hueso esfenoides y la controla el hipotálamo.' },
-  'pineal': { n: 'Glándula pineal (epífisis)', s: 'endocrino', f: 'Produce melatonina, que regula el ciclo de sueño y vigilia según la luz.', dato: 'La melatonina aumenta en la oscuridad.' },
-  'tiroides': { n: 'Glándula tiroides', s: 'endocrino', f: 'Produce T3 y T4 (con yodo), que regulan el metabolismo, la temperatura y el crecimiento, y calcitonina, que baja el calcio en sangre.', partes: ['Lóbulo derecho', 'Lóbulo izquierdo', 'Istmo'], dato: 'La falta de yodo causa bocio. Hipotiroidismo: cansancio y aumento de peso; hipertiroidismo: nerviosismo y pérdida de peso.' },
-  'paratiroides': { n: 'Glándulas paratiroides', s: 'endocrino', f: 'Cuatro pequeñas glándulas detrás de la tiroides que producen parathormona (PTH), que sube el calcio en la sangre.', dato: 'PTH y calcitonina tienen efectos opuestos sobre el calcio.' },
-  'timo': { n: 'Timo', s: 'linfatico', f: 'Órgano linfoide primario donde maduran los linfocitos T. Es grande en la infancia y se atrofia en el adulto. Produce timosina.', dato: 'Linfocitos T maduran en el timo; los B, en la médula ósea.' },
-  'suprarrenales': { n: 'Glándulas suprarrenales', s: 'endocrino', f: 'Sobre cada riñón. La médula produce adrenalina y noradrenalina (respuesta de lucha o huida); la corteza, cortisol (estrés y glucosa) y aldosterona (sodio y presión).', dato: 'Déficit de cortisol: enfermedad de Addison; exceso: síndrome de Cushing.' },
-  'islotes': { n: 'Islotes de Langerhans (páncreas endocrino)', s: 'endocrino', f: 'Grupos de células del páncreas que producen insulina (β) y glucagón (α) para mantener estable la glucosa en sangre.', dato: 'Diabetes tipo 1: no se produce insulina; tipo 2: resistencia a la insulina.' },
-
-  /* ---------------- LINFÁTICO E INMUNE ---------------- */
-  'bazo': { n: 'Bazo', s: 'linfatico', f: 'Filtra la sangre: elimina glóbulos rojos viejos y microorganismos, almacena plaquetas y produce respuestas inmunitarias.', dato: 'Está en el lado izquierdo, bajo las costillas. Se puede vivir sin él, pero con más riesgo de infecciones.' },
-  'ganglios': { n: 'Ganglios linfáticos', s: 'linfatico', f: 'Filtros de la linfa donde los linfocitos reconocen y atacan a los microbios. Aquí: cervicales (cuello), axilares e inguinales.', dato: 'Se inflaman ("se hinchan") durante una infección porque los linfocitos se multiplican.' },
-  'amigdalas': { n: 'Amígdalas palatinas', s: 'linfatico', f: 'Tejido linfático en la garganta que defiende contra los microbios que entran por la boca y la nariz.', dato: 'Su inflamación se llama amigdalitis.' },
-
-  /* ---------------- ÓSEO ---------------- */
-  'craneo': { n: 'Cráneo', s: 'oseo', f: 'Protege el encéfalo y forma la cara. Sus huesos están unidos por suturas (articulaciones inmóviles).', partes: ['Frontal', 'Parietales (2)', 'Temporales (2)', 'Occipital', 'Esfenoides', 'Etmoides', 'Huesos de la cara'], dato: 'El cráneo del recién nacido tiene fontanelas (zonas blandas) que se cierran con la edad.' },
-  'mandibula': { n: 'Mandíbula', s: 'oseo', f: 'El único hueso móvil del cráneo: permite masticar y hablar. Sostiene los dientes inferiores.', dato: 'Se articula con el temporal (articulación temporomandibular).' },
-  'columna': { n: 'Columna vertebral', s: 'oseo', f: 'Eje del cuerpo: sostiene el tronco, protege la médula espinal y permite el movimiento. Tiene curvaturas que amortiguan los impactos.', partes: ['cervicales', 'toracicas', 'lumbares', 'sacro'], dato: '33 vértebras: 7 cervicales, 12 torácicas, 5 lumbares, 5 sacras (fusionadas) y 4 coccígeas. Entre ellas hay discos intervertebrales.' },
-  'cervicales': { n: 'Vértebras cervicales (7)', s: 'oseo', p: 'columna', f: 'Sostienen la cabeza y permiten girarla. La primera es el atlas y la segunda el axis.', dato: 'El atlas permite decir "sí" y el axis permite decir "no".' },
-  'toracicas': { n: 'Vértebras torácicas (12)', s: 'oseo', p: 'columna', f: 'Se articulan con las 12 costillas y forman la parte posterior de la caja torácica.', dato: 'Su curvatura se llama cifosis torácica.' },
-  'lumbares': { n: 'Vértebras lumbares (5)', s: 'oseo', p: 'columna', f: 'Las más grandes y fuertes: soportan la mayor parte del peso del cuerpo.', dato: 'Es la zona más afectada por las hernias de disco.' },
-  'sacro': { n: 'Sacro y cóccix', s: 'oseo', p: 'columna', f: 'El sacro (5 vértebras fusionadas) une la columna con la pelvis; el cóccix es un vestigio de la cola.', dato: 'El cóccix es un órgano vestigial.' },
-  'costillas': { n: 'Costillas (12 pares)', s: 'oseo', f: 'Forman la caja torácica que protege el corazón y los pulmones y participan en la respiración.', partes: ['7 pares verdaderas (se unen directamente al esternón)', '3 pares falsas (se unen por cartílago común)', '2 pares flotantes (sin unión anterior)'], dato: 'Los músculos intercostales elevan las costillas en la inspiración.' },
-  'esternon': { n: 'Esternón', s: 'oseo', f: 'Hueso plano en el centro del pecho donde se unen las costillas verdaderas. Protege el corazón.', partes: ['Manubrio', 'Cuerpo', 'Apófisis xifoides'], dato: 'En la reanimación cardiopulmonar se comprime la mitad inferior del esternón.' },
-  'clavicula': { n: 'Clavículas', s: 'oseo', f: 'Unen el esternón con la escápula y sostienen el hombro.', dato: 'Es uno de los huesos que más se fracturan en caídas.' },
-  'escapula': { n: 'Escápulas (omóplatos)', s: 'oseo', f: 'Huesos planos de la espalda que forman la articulación del hombro con el húmero.', dato: 'La cavidad glenoidea recibe la cabeza del húmero.' },
-  'humero': { n: 'Húmero', s: 'oseo', f: 'Hueso del brazo, del hombro al codo. Sirve de anclaje a bíceps, tríceps y deltoides.', dato: 'Es un hueso largo: tiene diáfisis (cuerpo) y epífisis (extremos) con médula ósea.' },
-  'radio-cubito': { n: 'Radio y cúbito', s: 'oseo', f: 'Huesos del antebrazo. El radio (lado del pulgar) gira sobre el cúbito para voltear la mano.', dato: 'El pulso radial se toma sobre el radio, en la muñeca.' },
-  'mano': { n: 'Huesos de la mano', s: 'oseo', f: '27 huesos que permiten movimientos finos y la prensión.', partes: ['8 carpianos (muñeca)', '5 metacarpianos (palma)', '14 falanges (dedos)'], dato: 'El pulgar oponible fue clave en la evolución humana.' },
-  'pelvis': { n: 'Pelvis (huesos coxales)', s: 'oseo', f: 'Sostiene el tronco, protege la vejiga y los órganos reproductores y une la columna con las piernas.', partes: ['Ilion', 'Isquion', 'Pubis', 'Acetábulo (recibe la cabeza del fémur)'], dato: 'La pelvis femenina es más ancha y abierta, adaptada al parto.' },
-  'femur': { n: 'Fémur', s: 'oseo', f: 'Hueso del muslo: el más largo y fuerte del cuerpo. Su médula roja produce células sanguíneas.', dato: 'Su cabeza se articula con la pelvis (cadera) y su extremo inferior con la tibia (rodilla).' },
-  'rotula': { n: 'Rótula', s: 'oseo', f: 'Hueso sesamoideo dentro del tendón del cuádriceps que protege la rodilla y mejora la palanca para extenderla.', dato: 'El reflejo rotuliano se explora golpeando su tendón.' },
-  'tibia-perone': { n: 'Tibia y peroné', s: 'oseo', f: 'Huesos de la pierna. La tibia soporta el peso; el peroné (fíbula) es delgado y da estabilidad al tobillo.', dato: 'La "espinilla" es el borde anterior de la tibia.' },
-  'pie': { n: 'Huesos del pie', s: 'oseo', f: '26 huesos que soportan el peso y forman arcos que amortiguan cada paso.', partes: ['7 tarsianos (incluye calcáneo y astrágalo)', '5 metatarsianos', '14 falanges'], dato: 'El calcáneo (talón) es el hueso más grande del pie.' },
-
-  /* ---------------- MUSCULAR ---------------- */
-  'pectoral': { n: 'Pectoral mayor', s: 'muscular', f: 'Mueve el brazo hacia adelante y hacia el cuerpo (abrazar, empujar).', dato: 'Músculo esquelético: estriado y voluntario.' },
-  'deltoides': { n: 'Deltoides', s: 'muscular', f: 'Cubre el hombro y levanta el brazo hacia los lados (abducción).', dato: 'Lugar frecuente de inyecciones intramusculares (vacunas).' },
-  'biceps': { n: 'Bíceps braquial', s: 'muscular', f: 'Flexiona el codo y gira el antebrazo. Su antagonista es el tríceps, que extiende el codo.', dato: 'Los músculos trabajan en pares antagonistas porque solo pueden tirar, no empujar.' },
-  'abdominales': { n: 'Recto abdominal', s: 'muscular', f: 'Flexiona el tronco, protege las vísceras y ayuda a espirar con fuerza, toser y pujar.', dato: 'Sus segmentos forman el famoso "six pack".' },
-  'cuadriceps': { n: 'Cuádriceps femoral', s: 'muscular', f: 'Cuatro músculos en la parte anterior del muslo que extienden la rodilla. Es el músculo más potente del cuerpo.', dato: 'Su tendón contiene la rótula.' },
-  'gemelos': { n: 'Gastrocnemio (gemelos)', s: 'muscular', f: 'Forma la pantorrilla y eleva el talón al caminar, correr y saltar. Se une al calcáneo por el tendón de Aquiles.', dato: 'El tendón de Aquiles es el tendón más fuerte del cuerpo.' },
-  'esternocleido': { n: 'Esternocleidomastoideo', s: 'muscular', f: 'Músculos del cuello que giran e inclinan la cabeza.', dato: 'Ayudan como músculos accesorios en la respiración forzada.' },
-
-  /* ---------------- REPRODUCTOR ---------------- */
-  'utero': { n: 'Útero', s: 'reproductor', f: 'Órgano muscular hueco donde se implanta el embrión y se desarrolla el feto. Su capa interna (endometrio) se desprende en la menstruación.', partes: ['Endometrio', 'Miometrio (músculo que se contrae en el parto)', 'Cuello uterino (cérvix)'], dato: 'La implantación ocurre en el endometrio hacia el día 6-7 tras la fecundación.' },
-  'ovarios': { n: 'Ovarios', s: 'reproductor', f: 'Producen los óvulos (ovogénesis) y las hormonas estrógenos y progesterona.', dato: 'Cada ciclo madura un folículo; el pico de LH desencadena la ovulación hacia el día 14.' },
-  'trompas': { n: 'Trompas de Falopio', s: 'reproductor', f: 'Conductos que llevan el óvulo del ovario al útero. En su tercio externo (ampolla) ocurre la fecundación.', dato: 'Un embarazo fuera del útero (ectópico) suele ocurrir en la trompa.' },
-  'vagina': { n: 'Vagina', s: 'reproductor', f: 'Conducto muscular que une el útero con el exterior; es el canal del parto y recibe el semen.', dato: 'Su pH ácido protege contra infecciones.' },
-  'testiculos': { n: 'Testículos', s: 'reproductor', f: 'Producen los espermatozoides en los túbulos seminíferos y la testosterona en las células de Leydig.', dato: 'Están fuera del abdomen (escroto) porque la espermatogénesis necesita unos 2-3 °C menos.' },
-  'conductos-deferentes': { n: 'Epidídimo y conductos deferentes', s: 'reproductor', f: 'El epidídimo madura y almacena los espermatozoides; los conductos deferentes los transportan hacia la uretra.', dato: 'La vasectomía corta los conductos deferentes.' },
-  'prostata': { n: 'Próstata y vesículas seminales', s: 'reproductor', f: 'Producen la mayor parte del líquido seminal, que nutre y protege a los espermatozoides.', dato: 'La próstata rodea la uretra; su crecimiento en la edad adulta dificulta la micción.' },
+// Color y acabado por ficha: c color · r rugosidad · cc capa húmeda (clearcoat) · sh brillo aterciopelado
+// var variación de tono entre piezas · op opacidad · ds doble cara
+const HUESO = { c: '#e9dec5', r: 0.62, cc: 0.08 }, HUESO_V = { ...HUESO, var: 0.012 };
+const MUSC = { c: '#a8423c', r: 0.48, cc: 0.35, sh: 0.3 }, MUSC_V = { ...MUSC, var: 0.018 };
+const ART = { c: '#d8323c', r: 0.36, cc: 0.55 }, VEN = { c: '#3d64c8', r: 0.36, cc: 0.55 };
+const SESOS = { c: '#efc1b9', r: 0.55, cc: 0.35, sh: 0.4 };
+export const COLORES = {
+  piel: { c: '#e0ad8e', r: 0.6, cc: 0.1, ds: 1, sh: 0.4 },
+  // óseo
+  craneo: HUESO_V, mandibula: HUESO, hioides: HUESO, cervicales: HUESO_V, toracicas: HUESO_V, lumbares: HUESO_V, sacro: HUESO,
+  costillas: HUESO, esternon: HUESO, clavicula: HUESO, escapula: HUESO, humero: HUESO, antebrazo: HUESO, mano: HUESO_V,
+  pelvis: HUESO, femur: HUESO, rotula: HUESO, pierna: HUESO, pie: HUESO_V, huesos: HUESO,
+  dientes: { c: '#f6f2e6', r: 0.25, cc: 0.6 }, discos: { c: '#a9c9d2', r: 0.35, cc: 0.5 },
+  // músculos y tendones
+  musculos: MUSC_V, pectoral: MUSC, deltoides: MUSC, biceps: MUSC, triceps: MUSC, abdominales: MUSC, cuadriceps: MUSC_V,
+  isquiotibiales: MUSC, gluteos: MUSC, 'triceps-sural': MUSC, esternocleido: MUSC, trapecio: MUSC, 'dorsal-ancho': MUSC,
+  intercostales: MUSC, masticadores: MUSC, 'musculos-faciales': { ...MUSC, c: '#b54d45' }, 'musculos-oculares': MUSC,
+  diafragma: { c: '#9e3b36', r: 0.45, cc: 0.4, sh: 0.3 }, tendones: { c: '#e7e0cf', r: 0.35, cc: 0.5 },
+  // corazón y vasos
+  corazon: { c: '#9f2a33', r: 0.38, cc: 0.6, var: 0.02 }, valvulas: { c: '#efd9b8', r: 0.35, cc: 0.5, ds: 1 }, coronarias: { ...ART, c: '#e0353e' },
+  aorta: { ...ART, c: '#cf2f3a', cc: 0.6 }, 'arteria-pulmonar': { ...VEN, c: '#4867c2' }, 'venas-cavas': { ...VEN, c: '#3556b0' },
+  'venas-pulmonares': { ...ART, c: '#d7464e' }, arterias: ART, 'arterias-cerebrales': ART, carotidas: ART, venas: VEN, 'vena-porta': { ...VEN, c: '#5a4fc0' },
+  // respiratorio
+  'pulmon-derecho': { c: '#e9a3a8', r: 0.55, cc: 0.35, var: 0.02, sh: 0.6 }, 'pulmon-izquierdo': { c: '#e9a3a8', r: 0.55, cc: 0.35, var: 0.02, sh: 0.6 },
+  bronquios: { c: '#efd2c4', r: 0.4, cc: 0.4 }, traquea: { c: '#ead0c2', r: 0.4, cc: 0.45 }, laringe: { c: '#c9dde2', r: 0.38, cc: 0.45 }, nariz: { c: '#d9e5e8', r: 0.4, cc: 0.4 },
+  // digestivo
+  boca: { c: '#d9827d', r: 0.4, cc: 0.6 }, lengua: { c: '#c8615f', r: 0.55, cc: 0.5, sh: 0.4 }, salivales: { c: '#e0b48a', r: 0.5, cc: 0.4 }, faringe: { c: '#b5544c', r: 0.45, cc: 0.45 },
+  esofago: { c: '#d0857a', r: 0.42, cc: 0.55 }, estomago: { c: '#dc8f7c', r: 0.4, cc: 0.6, sh: 0.3 }, duodeno: { c: '#e3a88c', r: 0.4, cc: 0.6 },
+  yeyuno: { c: '#e5ab92', r: 0.4, cc: 0.6, var: 0.015 }, ileon: { c: '#e2a48a', r: 0.4, cc: 0.6, var: 0.015 }, 'intestino-grueso': { c: '#cf9473', r: 0.42, cc: 0.55 },
+  apendice: { c: '#cf9473', r: 0.42, cc: 0.55 }, recto: { c: '#c98a6c', r: 0.42, cc: 0.55 }, mesenterio: { c: '#f1d58e', r: 0.5, cc: 0.3, op: 0.4, ds: 1 },
+  higado: { c: '#7d2a24', r: 0.35, cc: 0.65, var: 0.014 }, 'vias-biliares': { c: '#5f8f3e', r: 0.4, cc: 0.5 }, pancreas: { c: '#e7bf7f', r: 0.55, cc: 0.35 },
+  // urinario y reproductor
+  rinon: { c: '#8a3329', r: 0.38, cc: 0.6 }, ureteres: { c: '#e2b45e', r: 0.4, cc: 0.5 }, vejiga: { c: '#d9a46d', r: 0.4, cc: 0.55 }, uretra: { c: '#d9a46d', r: 0.4, cc: 0.5 },
+  testiculos: { c: '#e5c0c6', r: 0.4, cc: 0.5 }, epididimo: { c: '#d49aa6', r: 0.4, cc: 0.5 }, deferente: { c: '#e3c3a8', r: 0.4, cc: 0.5 },
+  'vesiculas-seminales': { c: '#e0b59a', r: 0.45, cc: 0.45 }, prostata: { c: '#c98b85', r: 0.45, cc: 0.45 }, pene: { c: '#c98a86', r: 0.45, cc: 0.4 },
+  // endocrino y linfático
+  hipofisis: { c: '#e88f6c', r: 0.4, cc: 0.5 }, pineal: { c: '#d9a06e', r: 0.4, cc: 0.5 }, suprarrenales: { c: '#e2a13d', r: 0.45, cc: 0.45 }, tiroides: { c: '#b8463f', r: 0.4, cc: 0.55 },
+  bazo: { c: '#6a2a45', r: 0.35, cc: 0.6 }, timo: { c: '#e4c49a', r: 0.5, cc: 0.4 },
+  // nervioso
+  cerebro: SESOS, 'lobulo-frontal': { ...SESOS, c: '#f2c5bd' }, 'lobulo-parietal': { ...SESOS, c: '#eebcb4' }, 'lobulo-temporal': { ...SESOS, c: '#ecb7ae' },
+  'lobulo-occipital': { ...SESOS, c: '#e9b2aa' }, insula: { ...SESOS, c: '#e6aea6' }, limbico: { c: '#e59a8f', r: 0.5, cc: 0.4 }, talamo: { c: '#d8a7a0', r: 0.5, cc: 0.4 },
+  hipotalamo: { c: '#e49488', r: 0.5, cc: 0.4 }, 'nucleos-basales': { c: '#c79c97', r: 0.5, cc: 0.4 }, 'cuerpo-calloso': { c: '#f4ece2', r: 0.5, cc: 0.35 },
+  ventriculos: { c: '#7fc4e6', r: 0.3, cc: 0.6, op: 0.85 }, cerebelo: { ...SESOS, c: '#e3aea7' }, 'tronco-encefalico': { c: '#e8c3b5', r: 0.5, cc: 0.4 },
+  nervios: { c: '#f1d27a', r: 0.45, cc: 0.4 }, meninges: { c: '#d8cfc6', r: 0.5, op: 0.5, ds: 1 },
+  // sentidos
+  ojo: { c: '#f3f1ec', r: 0.2, cc: 0.9, var: 0.03 }, lagrimal: { c: '#e5b8a5', r: 0.45, cc: 0.5 }, oido: { c: '#e0ad8e', r: 0.55, cc: 0.2 },
 };
 
-// Recorrido guiado: sigue el camino de la sangre, el aire y el alimento.
+export const LOGO = `<svg class="corpus-logo" viewBox="0 0 64 64" aria-hidden="true"><defs><linearGradient id="corpus-fondo" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#7a5cff"/><stop offset=".55" stop-color="#a64bd6"/><stop offset="1" stop-color="#e8456b"/></linearGradient><radialGradient id="corpus-brillo" cx=".3" cy=".2" r=".9"><stop offset="0" stop-color="#fff" stop-opacity=".35"/><stop offset=".6" stop-color="#fff" stop-opacity="0"/></radialGradient><radialGradient id="corpus-latido" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="#ffd1dc"/><stop offset=".5" stop-color="#ff4d73"/><stop offset="1" stop-color="#ff4d73" stop-opacity="0"/></radialGradient></defs><rect width="64" height="64" rx="17" fill="url(#corpus-fondo)"/><rect width="64" height="64" rx="17" fill="url(#corpus-brillo)"/><path d="M7.5 41.5 A25 8 -16 0 1 56.5 27.5" fill="none" stroke="#fff" stroke-opacity=".32" stroke-width="2"/><circle cx="32" cy="14.2" r="5.6" fill="#fff"/><path d="M21 25.2c3-2.6 7-3.6 11-3.6s8 1 11 3.6c1.4 1.2 1.9 3 1.6 4.8L43 39.5c-.4 2.2-1.6 3.6-3.3 4.4L38 56.2c-.2 1.3-1.3 2.1-2.5 2.1h-7c-1.2 0-2.3-.8-2.5-2.1L24.3 43.9c-1.7-.8-2.9-2.2-3.3-4.4l-1.6-9.5c-.3-1.8.2-3.6 1.6-4.8z" fill="#fff" fill-opacity=".96"/><path d="M32 24.6v17.8" stroke="#8b5cf6" stroke-width="1.8" stroke-linecap="round" stroke-dasharray="1.6 1.3"/><g fill="none" stroke="#b9a6ff" stroke-width="1.4" stroke-linecap="round"><path d="M30.6 27.4c-3 0-5.4.9-6.6 2.4"/><path d="M33.4 27.4c3 0 5.4.9 6.6 2.4"/><path d="M30.6 30.6c-2.7 0-4.8.8-5.9 2.1"/><path d="M33.4 30.6c2.7 0 4.8.8 5.9 2.1"/><path d="M30.6 33.8c-2.3 0-4 .7-4.9 1.8"/><path d="M33.4 33.8c2.3 0 4 .7 4.9 1.8"/></g><circle cx="35.6" cy="30.4" r="5" fill="url(#corpus-latido)"/><path d="M35.6 33.4l-2.6-2.5a1.6 1.6 0 0 1 2.3-2.3l.3.3.3-.3a1.6 1.6 0 0 1 2.3 2.3z" fill="#e8204f"/><path d="M56.5 27.5 A25 8 -16 0 1 7.5 41.5" fill="none" stroke="#fff" stroke-width="2.3" stroke-linecap="round"/><circle cx="51.8" cy="37.6" r="2.6" fill="#fff"/></svg>`;
+
+export const INFO = { ...FICHAS_ORGANOS, ...FICHAS_NERVIOSO, ...FICHAS_LOCOMOTOR };
+
 export const TOUR = [
-  { id: 'cerebro', t: 'Empecemos por el centro de control: el cerebro. Gira el modelo y toca cada lóbulo para ver su función.' },
-  { id: 'cerebelo', t: 'Debajo y detrás está el cerebelo, que coordina el equilibrio y los movimientos.' },
-  { id: 'medula-espinal', t: 'La médula espinal baja por dentro de la columna y conecta el encéfalo con todo el cuerpo.' },
-  { id: 'traquea', t: 'El aire entra por la laringe y la tráquea…' },
-  { id: 'pulmon-derecho', t: '…y llega a los pulmones. El derecho tiene 3 lóbulos y el izquierdo 2.' },
-  { id: 'diafragma', t: 'El diafragma, al contraerse y bajar, hace entrar el aire a los pulmones.' },
-  { id: 'corazon', t: 'El corazón bombea la sangre: el lado derecho hacia los pulmones y el izquierdo hacia todo el cuerpo.' },
-  { id: 'aorta', t: 'La aorta, la arteria más grande, reparte la sangre oxigenada.' },
-  { id: 'esofago', t: 'Ahora el alimento: baja por el esófago…' },
-  { id: 'estomago', t: '…llega al estómago, donde el ácido y la pepsina empiezan a digerir las proteínas.' },
-  { id: 'higado', t: 'El hígado produce la bilis y procesa los nutrientes absorbidos.' },
-  { id: 'pancreas', t: 'El páncreas aporta enzimas digestivas y regula la glucosa con insulina y glucagón.' },
-  { id: 'intestino-delgado', t: 'En el intestino delgado se absorbe la mayoría de los nutrientes.' },
-  { id: 'intestino-grueso', t: 'El intestino grueso absorbe agua y forma las heces.' },
-  { id: 'rinon-izquierdo', t: 'Los riñones filtran la sangre y forman la orina…' },
-  { id: 'vejiga', t: '…que se almacena en la vejiga.' },
-  { id: 'tiroides', t: 'Glándulas como la tiroides regulan el metabolismo con hormonas.' },
-  { id: 'femur', t: 'Y todo esto se sostiene sobre el esqueleto: el fémur es el hueso más largo del cuerpo. ¡Fin del recorrido!' },
+  { id: 'piel', t: 'Empezamos por fuera: la piel es el órgano más grande del cuerpo (≈2 m² y 4 kg en un adulto). Aquí está translúcida para que veas lo de dentro.' },
+  { id: 'craneo', t: 'El cráneo protege al encéfalo. Sus huesos están unidos por suturas inmóviles; en el recién nacido aún hay fontanelas.' },
+  { id: 'cerebro', t: 'El cerebro: dos hemisferios con lóbulos especializados. Toca cada lóbulo para ver qué función cumple.' },
+  { id: 'cerebelo', t: 'El cerebelo coordina el movimiento y el equilibrio. Contiene más neuronas que todo el resto del encéfalo junto.' },
+  { id: 'tronco-encefalico', t: 'El tronco encefálico controla lo que te mantiene vivo sin pensarlo: respiración, ritmo cardíaco y presión arterial.' },
+  { id: 'tiroides', t: 'La tiroides, en el cuello, regula el metabolismo con las hormonas T3 y T4, que necesitan yodo.' },
+  { id: 'corazon', t: 'El corazón tiene cuatro cavidades y funciona como dos bombas en serie: la derecha envía sangre a los pulmones; la izquierda, a todo el cuerpo.' },
+  { id: 'valvulas', t: 'Las válvulas cardíacas hacen que la sangre avance en un solo sentido. Su cierre produce los ruidos del corazón.' },
+  { id: 'aorta', t: 'La aorta es la arteria más grande: sale del ventrículo izquierdo y reparte la sangre oxigenada.' },
+  { id: 'pulmon-derecho', t: 'El pulmón derecho tiene 3 lóbulos; el izquierdo solo 2, porque deja espacio al corazón. Cada color es un segmento broncopulmonar.' },
+  { id: 'bronquios', t: 'El árbol bronquial se divide unas 23 veces hasta llegar a los alvéolos, donde ocurre el intercambio de gases.' },
+  { id: 'diafragma', t: 'El diafragma es el principal músculo de la respiración: al contraerse desciende y el aire entra.' },
+  { id: 'higado', t: 'El hígado es la glándula más grande del cuerpo. Aquí lo ves dividido en sus segmentos funcionales (de Couinaud).' },
+  { id: 'estomago', t: 'El estómago almacena y digiere con ácido clorhídrico (pH 1,5–3,5) y pepsina.' },
+  { id: 'pancreas', t: 'El páncreas es doble: exocrino (jugo pancreático) y endocrino (insulina y glucagón).' },
+  { id: 'intestino-delgado', t: 'El intestino delgado mide unos 6–7 m y en él se absorbe la mayor parte de los nutrientes.' },
+  { id: 'intestino-grueso', t: 'El intestino grueso absorbe agua y electrolitos y alberga la microbiota intestinal.' },
+  { id: 'rinon', t: 'Los riñones filtran unos 180 litros de plasma al día y forman cerca de 1,5 litros de orina.' },
+  { id: 'columna', t: 'La columna vertebral: 7 cervicales, 12 torácicas, 5 lumbares, sacro y cóccix, con curvaturas que amortiguan.' },
+  { id: 'femur', t: 'El fémur es el hueso más largo y resistente del cuerpo. Fin del recorrido: ¡explora por tu cuenta!' },
 ];

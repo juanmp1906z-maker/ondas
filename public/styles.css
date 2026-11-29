@@ -336,40 +336,96 @@ label.field span { display: block; font-size: 13px; font-weight: 600; color: var
 @media (min-width: 861px) { .fab { display: none; } }
 
 /* ================= Atlas 3D ================= */
-.ana-promo { display: flex; align-items: center; gap: 14px; background: linear-gradient(135deg, color-mix(in srgb, #cf3b3b 10%, var(--surface)), color-mix(in srgb, var(--accent) 12%, var(--surface))); }
-.ana-promo-ico { font-size: 34px; }
-.ana { display: grid; grid-template-columns: 230px minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto; gap: 12px; }
-.ana-side { padding: 12px; grid-row: 1 / span 2; display: flex; flex-direction: column; gap: 10px; align-self: start; }
+/* ---------- CORPUS · atlas 3D ---------- */
+.ana-promo { display: flex; align-items: center; gap: 14px; background: linear-gradient(135deg, color-mix(in srgb, #e8456b 10%, var(--surface)), color-mix(in srgb, var(--accent) 14%, var(--surface))); }
+.ana-promo-ico { width: 56px; height: 56px; flex: none; border-radius: 16px; box-shadow: 0 8px 20px rgba(122, 92, 255, .3); }
+.corpus-logo { width: 40px; height: 40px; flex: none; border-radius: 12px; display: block; }
+#ana-root { container-type: inline-size; }
+.ana { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-areas: "stage" "side" "info"; gap: 12px; align-items: start; }
+.ana-stage { grid-area: stage; } .ana-side { grid-area: side; } .ana-info { grid-area: info; }
+@container (min-width: 560px) { .ana { grid-template-columns: 220px minmax(0, 1fr); grid-template-areas: "stage stage" "side info"; } }
+@container (min-width: 1040px) { .ana { grid-template-columns: 240px minmax(0, 1fr) 330px; grid-template-areas: "side stage info"; } }
+.ana:fullscreen { background: var(--bg); padding: 12px; grid-template-rows: 100%; height: 100vh; grid-template-columns: 240px minmax(0, 1fr) 330px; grid-template-areas: "side stage info"; }
+.ana:fullscreen .ana-stage { height: 100%; }
+.ana:fullscreen .ana-side, .ana:fullscreen .ana-info { max-height: 100%; }
 .card.ana-side + .card, .ana .card + .card { margin-top: 0; }
-.ana-sys { display: flex; flex-direction: column; gap: 2px; }
-.ana-sys-row { display: flex; align-items: center; gap: 8px; font-size: 13.5px; padding: 4px 6px; border-radius: 8px; cursor: pointer; }
+.ana-side { padding: 12px; display: flex; flex-direction: column; gap: 10px; max-height: min(78vh, 760px); overflow: auto; }
+.ana-brand { display: flex; align-items: center; gap: 10px; }
+.ana-brand b { display: block; font-size: 17px; letter-spacing: .18em; }
+.ana-brand span { font-size: 12px; color: var(--muted); }
+.ana-sec-t { font-size: 11.5px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); margin-top: 2px; }
+.ana-search { position: relative; }
+.ana-search .input { padding: 9px 12px; font-size: 14px; width: 100%; }
+.ana-results { position: absolute; z-index: 20; left: 0; right: 0; top: calc(100% + 4px); background: var(--surface); border: 1px solid var(--border); border-radius: 12px; box-shadow: 0 14px 32px rgba(0,0,0,.25); padding: 4px; max-height: 340px; overflow: auto; }
+.ana-r { display: flex; align-items: center; gap: 8px; width: 100%; background: none; border: 0; color: var(--text); font: inherit; font-size: 13.5px; text-align: left; padding: 7px 8px; border-radius: 8px; cursor: pointer; }
+.ana-r span:nth-child(2) { flex: 1; min-width: 0; }
+.ana-r em { font-style: normal; font-size: 11px; color: var(--muted); }
+.ana-r.on, .ana-r:hover { background: var(--surface-2); }
+.ana-sys { display: flex; flex-direction: column; gap: 1px; }
+.ana-sys-row { padding: 3px 6px; border-radius: 8px; }
 .ana-sys-row:hover { background: var(--surface-2); }
-.ana-sys-row input { accent-color: var(--accent); }
+.ana-sys-row label { display: flex; align-items: center; gap: 8px; font-size: 13.5px; cursor: pointer; }
+.ana-sys-row input[type=checkbox] { accent-color: var(--accent); }
+.ana-sys-n { flex: 1; }
+.ana-load { font-size: 11px; color: var(--accent); font-weight: 700; font-variant-numeric: tabular-nums; }
+.ana-op { display: none; width: calc(100% - 24px); margin: 2px 0 4px 24px; height: 14px; accent-color: var(--accent); }
+.ana-sys-row:has(input[type=checkbox]:checked) .ana-op { display: block; }
 .ana-dot { width: 12px; height: 12px; border-radius: 50%; flex: none; border: 1px solid rgba(0,0,0,.15); }
-.ana-slider span { display: block; font-size: 12.5px; color: var(--muted); margin-bottom: 4px; }
-.ana-slider input { width: 100%; accent-color: var(--accent); }
-.ana-sexo { display: flex; flex-wrap: wrap; gap: 4px 10px; font-size: 13px; }
+.ana-reg, .ana-quick { display: flex; flex-wrap: wrap; gap: 6px; }
 .ana-btns { display: grid; gap: 6px; }
-.ana-search .input { padding: 8px 12px; font-size: 14px; }
-.ana-stage { position: relative; height: min(72vh, 680px); border-radius: var(--radius); overflow: hidden; background: radial-gradient(90% 80% at 50% 40%, #2c2748, #12101f 75%); border: 1px solid var(--border); }
+.ana-cred { font-size: 11px; color: var(--muted); line-height: 1.45; margin: 4px 0 0; }
+.ana-cred a { color: inherit; text-decoration: underline; }
+.ana-stage { position: relative; height: min(78vh, 760px); border-radius: var(--radius); overflow: hidden; background: radial-gradient(85% 75% at 50% 38%, #2f2950 0%, #17142a 62%, #0c0b16 100%); border: 1px solid var(--border); outline: none; }
+.ana-stage:focus-visible { box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 50%, transparent); }
 .ana-stage canvas { width: 100% !important; height: 100% !important; display: block; cursor: grab; touch-action: none; }
 .ana-stage canvas:active { cursor: grabbing; }
-.ana-tip { position: absolute; pointer-events: none; background: rgba(13,16,32,.88); color: #fff; padding: 4px 10px; border-radius: 8px; font-size: 13px; font-weight: 600; white-space: nowrap; z-index: 2; }
-.ana-hint { position: absolute; left: 12px; bottom: 10px; color: rgba(255,255,255,.6); font-size: 12px; pointer-events: none; }
-.ana-tourbox { position: absolute; left: 50%; bottom: 36px; transform: translateX(-50%); width: min(460px, calc(100% - 24px)); background: var(--surface); color: var(--text); border-radius: 16px; padding: 12px 14px; box-shadow: 0 12px 30px rgba(0,0,0,.35); z-index: 3; }
-.ana-info { padding: 16px 18px; grid-column: 2; }
-.ana-title { margin: 6px 0 2px; font-size: 21px; letter-spacing: -.01em; }
-.ana-info h4 { margin: 14px 0 4px; font-size: 14px; color: var(--accent); }
-.ana-info p { margin: 0; line-height: 1.6; }
-.ana-sys-chip { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 700; padding: 3px 10px; border-radius: 999px; background: color-mix(in srgb, var(--c) 22%, transparent); }
+.ana-tools { position: absolute; top: 10px; left: 10px; right: 10px; display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; z-index: 4; pointer-events: none; }
+.ana-tgroup { display: flex; background: rgba(16, 13, 32, .72); backdrop-filter: blur(8px); border: 1px solid rgba(255,255,255,.12); border-radius: 12px; padding: 3px; pointer-events: auto; }
+.ana-tgroup button { background: none; border: 0; color: #e9e6ff; font: inherit; font-size: 12.5px; font-weight: 700; padding: 6px 10px; border-radius: 9px; cursor: pointer; min-width: 32px; }
+.ana-tgroup button:hover { background: rgba(255,255,255,.12); }
+.ana-tgroup button.on { background: var(--accent); color: #fff; }
+.ana-tip { position: absolute; pointer-events: none; background: rgba(13,12,28,.92); color: #fff; padding: 6px 10px; border-radius: 9px; font-size: 13px; font-weight: 700; max-width: 300px; z-index: 5; box-shadow: 0 6px 18px rgba(0,0,0,.35); }
+.ana-tip span { display: block; font-weight: 500; font-size: 11.5px; color: #c9c2ff; }
+.ana-label { position: absolute; transform: translate(-50%, calc(-100% - 12px)); pointer-events: none; background: #fff; color: #1b1530; font-size: 12.5px; font-weight: 800; padding: 4px 10px; border-radius: 999px; white-space: nowrap; max-width: 70%; overflow: hidden; text-overflow: ellipsis; z-index: 3; box-shadow: 0 4px 14px rgba(0,0,0,.35); }
+.ana-hint { position: absolute; left: 12px; right: 12px; bottom: 10px; color: rgba(255,255,255,.55); font-size: 12px; pointer-events: none; text-align: center; }
+.ana-loading { position: absolute; inset: 0; display: grid; place-items: center; background: rgba(12,11,22,.72); z-index: 6; }
+.ana-loading[hidden] { display: none; }
+.ana-loading.ana-loading-min { inset: auto 12px 36px auto; background: rgba(16,13,32,.85); border-radius: 14px; padding: 10px 12px; }
+.ana-loading.ana-loading-min .corpus-logo, .ana-loading.ana-loading-min .ana-loading-t { display: none; }
+.ana-loading-in { display: grid; justify-items: center; gap: 10px; color: #fff; text-align: center; width: min(320px, 80%); }
+.ana-loading-in .corpus-logo { width: 64px; height: 64px; border-radius: 18px; animation: corpus-pulso 1.4s ease-in-out infinite; }
+.ana-loading-t { font-weight: 800; }
+.ana-loading .small { color: rgba(255,255,255,.7); }
+.ana-bar { width: 100%; min-width: 180px; height: 6px; border-radius: 99px; background: rgba(255,255,255,.15); overflow: hidden; }
+.ana-bar i { display: block; height: 100%; width: 0; background: linear-gradient(90deg, #7a5cff, #e8456b); transition: width .2s; }
+@keyframes corpus-pulso { 50% { transform: scale(1.07); } }
+.ana-tourbox { position: absolute; left: 50%; bottom: 36px; transform: translateX(-50%); width: min(460px, calc(100% - 24px)); background: var(--surface); color: var(--text); border-radius: 16px; padding: 12px 14px; box-shadow: 0 12px 30px rgba(0,0,0,.35); z-index: 7; }
+.ana-info { padding: 16px 18px; max-height: min(78vh, 760px); overflow: auto; }
+.ana-bienv { display: flex; gap: 12px; align-items: flex-start; }
+.ana-bienv .corpus-logo { width: 52px; height: 52px; border-radius: 15px; }
+.ana-crumbs { font-size: 12.5px; color: var(--muted); display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.ana-title { margin: 8px 0 4px; font-size: 22px; letter-spacing: -.01em; line-height: 1.2; }
+.ana-pieza { font-size: 13px; background: color-mix(in srgb, var(--accent) 12%, transparent); border-radius: 10px; padding: 6px 10px; margin: 6px 0; }
+.ana-acc { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0 6px; }
+.ana-lead { font-size: 15px; line-height: 1.6; margin: 8px 0 0 !important; }
+.ana-info h4 { margin: 16px 0 6px; font-size: 14px; color: var(--accent); }
+.ana-info p { margin: 0; line-height: 1.62; }
+.ana-ul { margin: 4px 0; padding-left: 20px; line-height: 1.6; }
+.ana-ul li + li { margin-top: 4px; }
+.ana-sys-chip { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 700; padding: 3px 10px; border-radius: 999px; background: color-mix(in srgb, var(--c) 22%, transparent); color: var(--text); }
 .ana-sys-chip::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--c); }
-.ana-partes { margin: 4px 0; padding-left: 20px; line-height: 1.7; }
 .ana-link { background: none; border: 0; padding: 0; color: var(--accent); font: inherit; font-weight: 700; cursor: pointer; text-align: left; }
 .ana-link:hover { text-decoration: underline; }
-.ana-quick { display: flex; flex-wrap: wrap; gap: 6px; }
-.ana-info .callout { margin-top: 12px; }
-@media (max-width: 1180px) { .ana { grid-template-columns: 1fr; } .ana-side { grid-row: auto; } .ana-info { grid-column: 1; } .ana-sys { display: grid; grid-template-columns: 1fr 1fr; } .ana-btns { grid-template-columns: 1fr 1fr; } }
-@media (max-width: 860px) { .ana-stage { height: 62vh; } .ana-sys { grid-template-columns: 1fr; } .ana-hint { display: none; } }
+.ana-info .callout { margin-top: 14px; }
+.ana-info .callout .ana-ul { margin-top: 6px; }
+.ana-teclas { margin-top: 14px; line-height: 1.5; }
+@media (max-width: 860px) {
+  .ana-stage { height: 64vh; }
+  .ana-side { max-height: none; }
+  .ana-sys { display: grid; grid-template-columns: 1fr 1fr; }
+  .ana-hint { display: none; }
+  .ana-tgroup button { padding: 6px 8px; font-size: 12px; }
+}
 
 /* ================= Llamadas ================= */
 .verif { display: inline-grid; place-items: center; width: 16px; height: 16px; border-radius: 50%; background: var(--grad); color: #fff; font-size: 10px; font-weight: 800; margin-left: 4px; flex: none; vertical-align: middle; }
