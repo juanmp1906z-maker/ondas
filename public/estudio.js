@@ -23,7 +23,48 @@ const CARRERAS_SALUD = [
 ];
 const nombreCarrera = id => (CARRERAS_SALUD.find(c => c[0] === id) || [, id])[1];
 
-const ESTUDIO_FILES = ['razonamiento-verbal', 'razonamiento-numerico', 'biologia-1', 'biologia-2', 'quimica-1', 'quimica-2', 'matematica'];
+// ---------- Biblioteca: libros y guías oficiales o de licencia abierta ----------
+const MIN = 'https://educacion.gob.ec/wp-content/uploads/downloads';
+const LT = 'https://espanol.libretexts.org/Bookshelves';
+const LIBROS = {
+  bio1: { titulo: 'Biología 1 BGU', fuente: 'Ministerio de Educación del Ecuador (texto oficial)', materia: 'bio', mb: 54, url: `${MIN}/2016/08/curriculo/Biologia/BIOLOGIA_1_BGU.pdf`, desc: 'Origen de la vida, biomoléculas, evolución, clasificación, célula, digestivo y nutrición. Sus unidades 3 a 6 coinciden con el temario ULEAM.' },
+  bio2: { titulo: 'Biología 2 BGU', fuente: 'Ministerio de Educación del Ecuador (texto oficial)', materia: 'bio', mb: 73, url: `${MIN}/2016/08/curriculo/Biologia/BIOLOGIA_2_BGU.pdf`, desc: 'Genética, histología y fisiología vegetal, fisiología animal y anatomía humana. PDF escaneado (sin texto seleccionable).' },
+  bio3: { titulo: 'Biología 3 BGU', fuente: 'Ministerio de Educación del Ecuador (texto oficial)', materia: 'bio', mb: 39, url: `${MIN}/2016/08/curriculo/Biologia/BIOLOGIA_3_BGU.pdf`, desc: 'Sistema nervioso, endocrino e inmune, reproducción, salud sexual y recursos naturales. Sus unidades 3 a 6 coinciden con el temario ULEAM.' },
+  gbio23: { titulo: 'Guía para estudiantes: Biología, Bachillerato (2023)', fuente: 'Ministerio de Educación', materia: 'bio', mb: 20, url: `${MIN}/2023/09/17_Estudiante_Biologia_Bachillerato.pdf`, desc: 'Fichas de trabajo con actividades de repaso.' },
+  gbio14: { titulo: 'Biología, 2.º de Bachillerato (2014)', fuente: 'Ministerio de Educación / Santillana', materia: 'bio', mb: 4.3, url: `${MIN}/2014/10/Biologia-guia-bachillerato.pdf`, desc: 'Guía complementaria de la serie Bachillerato Ecuador.' },
+  gqui23: { titulo: 'Guía para estudiantes: Química, Bachillerato (2023)', fuente: 'Ministerio de Educación', materia: 'qui', mb: 140, url: `${MIN}/2023/09/16_Estudiante_Quimica_Bachillerato.pdf`, desc: 'Fichas: materia, metales, alótropos, compuestos orgánicos, disoluciones, ácidos y bases, petróleo y biopolímeros.' },
+  osq: { titulo: 'Química 2ed', fuente: 'OpenStax (Rice University) · licencia CC BY-NC-SA 4.0', materia: 'qui', mb: 175, url: 'https://assets.openstax.org/oscms-prodcms/media/documents/Quimica-2ed-WEB.pdf', desc: 'Libro universitario completo y gratuito en español: todo el temario de Química con ejercicios resueltos.' },
+  osqa: { titulo: 'Química: Comenzando con los átomos 2ed', fuente: 'OpenStax · licencia CC BY-NC-SA 4.0', materia: 'qui', mb: 177, url: 'https://assets.openstax.org/oscms-prodcms/media/documents/Quimica-comenzando-atomos-2ed-WEB_oNc32Lp.pdf', desc: 'Mismo contenido que Química 2ed, ordenado empezando por la estructura atómica.' },
+  gmat23: { titulo: 'Guía para estudiantes: Matemática, Bachillerato (2023)', fuente: 'Ministerio de Educación', materia: 'mat', mb: 65, url: `${MIN}/2023/09/10_Estudiante_Matematica_Bachillerato.pdf`, desc: 'Fichas de repaso de matemática de bachillerato.' },
+  uleam: { titulo: 'Instructivo de la evaluación de ingreso ULEAM', fuente: 'ULEAM, Dirección de Admisión', materia: 'adm', mb: 0.7, url: 'https://admision.uleam.edu.ec/wp-content/uploads/2025/01/Instructivo_para_la_evaluacion_de_Ingreso_a_la_Uleam-1.pdf', desc: 'Estructura oficial del examen, ejemplos de preguntas y temario por asignatura.' },
+  unlrn: { titulo: 'Guía de Razonamiento Numérico', fuente: 'Universidad Nacional de Loja', materia: 'adm', mb: 0.7, url: 'https://unl.edu.ec/sites/default/files/temarios/2024-07/Gu%C3%ADa%20Razonamiento%20Num%C3%A9rico.pdf', desc: 'Guía de preparación para pruebas de admisión.' },
+  unlac: { titulo: 'Guía de Atención y Concentración', fuente: 'Universidad Nacional de Loja', materia: 'adm', mb: 0.8, url: 'https://unl.edu.ec/sites/default/files/temarios/2024-07/Gu%C3%ADa%20Razonamiento%20Atenci%C3%B3n%20y%20Concentraci%C3%B3n.pdf', desc: 'Series, patrones y ejercicios de atención.' },
+  espol: { titulo: 'Guía del examen de ingreso ESPOL 2026', fuente: 'ESPOL', materia: 'adm', mb: 6.2, url: 'https://www.espol.edu.ec/es/admision/sites/default/files/2026/1P2026/espol_guia_examen_de_ingreso_2026.pdf', desc: 'Otra universidad pública: útil para practicar razonamiento.' },
+  curr25: { titulo: 'Currículo priorizado de Bachillerato (2025)', fuente: 'Ministerio de Educación', materia: 'adm', mb: 13, url: `${MIN}/2025/08/Curriculo-Priorizado-Bachillerato.pdf`, desc: 'Destrezas y contenidos oficiales vigentes del bachillerato.' },
+  lt_conceptos: { titulo: 'Conceptos en Biología', fuente: 'OpenStax en LibreTexts Español · CC BY 4.0', materia: 'bio', web: true, url: `${LT}/Biologia/Biologia_introductoria_y_general/Libro%3A_Conceptos_en_Biolog%C3%ADa_(OpenStax)`, desc: 'Biología general en línea: célula, genética, evolución, diversidad y ecología.' },
+  lt_humana: { titulo: 'Biología Humana (Wakim y Grewal)', fuente: 'LibreTexts Español', materia: 'bio', web: true, url: `${LT}/Biologia/Biologia_Humana/Biolog%C3%ADa_Humana_(Wakim_y_Grewal)`, desc: 'Anatomía y fisiología humana por sistemas.' },
+  lt_genetica: { titulo: 'Genética Clásica (Khan Academy)', fuente: 'LibreTexts Español', materia: 'bio', web: true, url: `${LT}/Biologia/Genetica/Gen%C3%A9tica_Cl%C3%A1sica_(Khan_Academy)`, desc: 'Mendel, herencia y problemas resueltos.' },
+  lt_vegetal: { titulo: 'Anatomía y Fisiología Vegetal (Bellairs)', fuente: 'LibreTexts Español', materia: 'bio', web: true, url: `${LT}/Biologia/Botanica/Libro%3A_Anatom%C3%ADa_y_Fisiolog%C3%ADa_Vegetal_(Bellairs)`, desc: 'Tejidos, transporte y fisiología de las plantas.' },
+  lt_ambiental: { titulo: 'Biología Ambiental (Fisher)', fuente: 'LibreTexts Español', materia: 'bio', web: true, url: `${LT}/Biologia/Ecologia/Biolog%C3%ADa_Ambiental_(Fisher)`, desc: 'Recursos, contaminación y sostenibilidad.' },
+  lt_bioquimica: { titulo: 'Bioquímica Libre y Fácil (Ahern y Rajagopal)', fuente: 'LibreTexts Español', materia: 'qui', web: true, url: `${LT}/Biologia/Bioquimica/Libro%3A_Bioqu%C3%ADmica_Libre_y_F%C3%A1cil_(Ahern_y_Rajagopal)`, desc: 'Biomoléculas, enzimas y metabolismo.' },
+  lt_organica: { titulo: 'Química Orgánica con énfasis biológico (Soderberg)', fuente: 'LibreTexts Español', materia: 'qui', web: true, url: `${LT}/Quimica/Libro%3A_Qu%C3%ADmica_Org%C3%A1nica_con_%C3%A9nfasis_Biol%C3%B3gico_(Soderberg)`, desc: 'Grupos funcionales y reacciones orgánicas.' },
+};
+const enlaceLibro = (id, pdf) => { const L = LIBROS[id]; return L ? L.url + (pdf && !L.web ? `#page=${pdf}` : '') : '#'; };
+
+const ESTUDIO_FILES = ['razonamiento-verbal', 'razonamiento-numerico', 'biologia-1', 'biologia-2', 'quimica-1', 'quimica-2', 'matematica', 'ampliaciones'];
+function aplicarAmpliaciones(temas) {
+  const A = window.ESTUDIO_AMPLIACIONES || {};
+  for (const t of temas) {
+    const a = A[t.id];
+    if (!a || t._ampliado) continue;
+    if (a.detallado) t.niveles.detallado += '\n' + a.detallado;
+    if (a.muy) t.niveles.muy += '\n' + a.muy;
+    if (a.quiz) t.quiz = t.quiz.concat(a.quiz);
+    t.lecturas = a.lecturas || [];
+    t._ampliado = true;
+  }
+  return temas;
+}
 let estudioPromise = null;
 function loadEstudio() {
   if (!estudioPromise) {
@@ -34,7 +75,7 @@ function loadEstudio() {
       s.onload = resolve;
       s.onerror = () => reject(new Error('No se pudo cargar el contenido: ' + f));
       document.head.append(s);
-    }))).then(() => window.ESTUDIO_TEMAS.sort((a, b) => a.id.localeCompare(b.id))).catch(e => { estudioPromise = null; throw e; });
+    }))).then(() => aplicarAmpliaciones(window.ESTUDIO_TEMAS.sort((a, b) => a.id.localeCompare(b.id)))).catch(e => { estudioPromise = null; throw e; });
   }
   return estudioPromise;
 }
@@ -190,6 +231,7 @@ views.estudio = async (view, q, parts) => {
   catch (e) { if (rid === state.renderId) view.innerHTML = `<div class="card">${emptyState('x', 'No se pudo cargar la sección de estudio', esc(e.message))}</div>`; return; }
   if (rid !== state.renderId) return;
   const [sub, arg] = parts;
+  if (sub === 'biblioteca') return renderBiblioteca(view, temas);
   if (!S.profile || sub === 'perfil') return renderOnboarding(view, !!S.profile);
   if (sub === 'plan') return renderPlan(view, temas);
   if (sub === 'm' && MATERIAS[arg]) return renderMateria(view, temas, arg);
@@ -263,7 +305,7 @@ function renderDashboard(view, temas) {
   const nombreTema = id => temas.find(t => t.id === id)?.titulo || id;
 
   view.innerHTML = `
-    <div class="page-head"><h1>Estudiar</h1><span class="spacer"></span><a class="btn btn-sm" href="#/estudio/perfil">${icon('settings', 'sm')} Perfil</a></div>
+    <div class="page-head"><h1>Estudiar</h1><span class="spacer"></span><a class="btn btn-sm" href="#/estudio/biblioteca">📚 Biblioteca</a><a class="btn btn-sm" href="#/estudio/perfil">${icon('settings', 'sm')} Perfil</a></div>
     <div class="card study-hero">
       <div><div class="pill-lg">🧑‍🎓 Estudiante · ${esc(nombreCarrera(p.career))}</div>
         <h2>${faltan > 0 ? `Faltan <b>${faltan}</b> días para tu examen` : faltan === 0 ? '¡Hoy es tu examen! 💪' : 'Tu fecha de examen ya pasó'}</h2>
@@ -368,6 +410,11 @@ function renderTema(view, temas, id, q) {
     <div class="level-tabs">${NIVELES.map((n, i) => `<a class="level-tab ${nivel === i + 1 ? 'active' : ''}" href="#/estudio/t/${t.id}?n=${i + 1}">
       <span class="lvl-n">${i + 1}</span><span><b>${n.nombre}</b><small>${n.desc}</small></span>${(pr.level_read || 0) >= i + 1 ? '<span class="lvl-ok">✓</span>' : ''}</a>`).join('')}</div>
     <article class="card card-pad md">${md(t.niveles[NIVELES[nivel - 1].key])}</article>
+    ${t.lecturas?.length ? `<div class="card card-pad" style="margin-top:14px"><h3 class="section-title" style="margin-bottom:8px">📚 Lee en los libros</h3>
+      ${t.lecturas.map(l => { const L = LIBROS[l.libro]; if (!L) return ''; return `<a class="lectura" href="${esc(enlaceLibro(l.libro, l.pdf))}" target="_blank" rel="noopener noreferrer">
+        <span class="lectura-ico">${L.web ? '🌐' : '📄'}</span><span style="flex:1;min-width:0"><b>${esc(L.titulo)}</b>${l.paginas ? ` · págs. ${esc(l.paginas)}` : ''}
+        <span class="muted small" style="display:block">${esc(l.nota || L.fuente)}</span></span><span class="muted small">${L.web ? 'Leer en línea' : 'Abrir PDF'}</span></a>`; }).join('')}
+      <a class="small" href="#/estudio/biblioteca" style="color:var(--accent);font-weight:700;display:inline-block;margin-top:8px">Ver toda la biblioteca →</a></div>` : ''}
     <div class="row tema-nav">
       ${nivel > 1 ? `<a class="btn" href="#/estudio/t/${t.id}?n=${nivel - 1}">← ${NIVELES[nivel - 2].nombre}</a>` : ''}
       <span class="spacer"></span>
@@ -385,6 +432,25 @@ function renderTema(view, temas, id, q) {
       S.progress.set(t.id, { ...pr, level_read: nivel });
     }).catch(() => {});
   }
+}
+
+// ---------- biblioteca ----------
+function renderBiblioteca(view, temas) {
+  const grupos = [['bio', '🧬 Biología'], ['qui', '⚗️ Química'], ['mat', '📐 Matemática'], ['adm', '🎓 Admisión y razonamiento']];
+  const usadoEn = id => temas.filter(t => t.lecturas?.some(l => l.libro === id)).map(t => t.titulo);
+  view.innerHTML = `${headEstudio('📚 Biblioteca', S.profile ? '#/estudio' : '#/estudio')}
+    <div class="callout note">Libros y guías <b>oficiales y gratuitos</b> del Ministerio de Educación del Ecuador, de la ULEAM y de otras universidades públicas, más libros universitarios de <b>licencia abierta</b> (OpenStax y LibreTexts). Cada tema de estudio indica en qué libro y en qué páginas profundizar. Los enlaces se abren directamente en la fuente oficial.</div>
+    <div class="callout key" style="margin-top:8px">El temario de Biología de la ULEAM sigue <b>exactamente</b> las unidades de los textos <b>Biología 1, 2 y 3 BGU</b> del Ministerio: son tu libro base.</div>
+    ${grupos.map(([g, nombre]) => `<h3 class="section-title" style="margin:20px 4px 10px">${nombre}</h3><div class="card">${Object.entries(LIBROS).filter(([, L]) => L.materia === g).map(([id, L]) => {
+      const usos = usadoEn(id);
+      return `<a class="libro" href="${esc(L.url)}" target="_blank" rel="noopener noreferrer">
+        <span class="libro-ico">${L.web ? '🌐' : '📄'}</span>
+        <div style="flex:1;min-width:0"><div class="name">${esc(L.titulo)}</div><div class="muted small">${esc(L.fuente)}${L.mb ? ` · PDF ${L.mb} MB` : ' · lectura en línea'}</div>
+          <div class="small" style="margin-top:4px">${esc(L.desc)}</div>
+          ${usos.length ? `<div class="chips">${usos.slice(0, 6).map(u => `<span class="chip">${esc(u)}</span>`).join('')}${usos.length > 6 ? `<span class="chip">+${usos.length - 6}</span>` : ''}</div>` : ''}</div>
+        <span class="btn btn-sm">${L.web ? 'Leer' : 'Abrir'}</span></a>`;
+    }).join('')}</div>`).join('')}
+    <p class="muted small" style="margin:16px 4px">No se incluyen copias de libros con derechos de autor ni "preguntas filtradas": el instructivo de la ULEAM prohíbe usar material del examen.</p>`;
 }
 
 // ---------- preguntas (cuestionario y simulacro) ----------

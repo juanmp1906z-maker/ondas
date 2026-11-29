@@ -451,6 +451,14 @@ select.input { appearance: auto; }
 .sim-bar #sim-time { font-size: 20px; font-variant-numeric: tabular-nums; }
 .sim-bar #sim-time.low { color: var(--danger); }
 .clean-list { margin: 0; padding-left: 20px; line-height: 1.8; }
+.lectura { display: flex; align-items: center; gap: 12px; padding: 10px 0; }
+.lectura + .lectura { border-top: 1px dashed var(--border); }
+.lectura:hover b { color: var(--accent); }
+.lectura-ico, .libro-ico { font-size: 22px; flex: none; }
+.libro { display: flex; align-items: flex-start; gap: 14px; padding: 14px 18px; }
+.libro + .libro { border-top: 1px solid var(--border); }
+.libro:hover { background: var(--surface-2); }
+.libro .btn { flex: none; align-self: center; }
 @media (max-width: 860px) {
   .level-tabs { grid-template-columns: 1fr 1fr; }
   .stat-grid { gap: 8px; }

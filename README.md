@@ -36,6 +36,11 @@ Sección **Estudiar** (menú lateral) para preparar la evaluación de ingreso de
 - **Simulacro**: 80 preguntas (10 RV, 10 RN, 30 Biología, 30 Química), 120 minutos, puntaje sobre 1000 (11 y 13 puntos por pregunta, como el examen real).
 - **Progreso** guardado en la base de datos: niveles leídos, mejores notas, intentos y puntaje estimado.
 
+- **Biblioteca** (`#/estudio/biblioteca`): 21 libros y guías oficiales o de licencia abierta (textos Biología 1-3 BGU y guías 2023 del Ministerio, OpenStax Química 2ed, guías de admisión ULEAM, UNL y ESPOL, libros de LibreTexts). Cada tema enlaza a las páginas exactas donde profundizar.
+- Los temas se contrastaron con esos libros (`public/estudio/ampliaciones.js`): se añadieron secciones y 34 preguntas sobre lo que los textos oficiales tratan y faltaba.
+
+Copias locales de los PDF: carpeta `biblioteca/` (≈ 940 MB, fuera de Git; abre `biblioteca/INDICE.html`). Para volver a descargarlas usa las URLs de `biblioteca/fuentes.txt`.
+
 El contenido está en `public/estudio/*.js` (un archivo por materia). Es contenido original; las preguntas son de práctica con el estilo de los ejemplos oficiales.
 
 ## Publicar en internet (Render, gratis)
