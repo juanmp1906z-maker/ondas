@@ -33,6 +33,8 @@ const ICONS = {
   users: '<path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.9M16 3.1a4 4 0 0 1 0 7.8"/>',
   lock: '<rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/>',
   book: '<path d="M2 4h6a4 4 0 0 1 4 4v13a3 3 0 0 0-3-3H2z"/><path d="M22 4h-6a4 4 0 0 0-4 4v13a3 3 0 0 1 3-3h7z"/>',
+  game: '<rect x="2" y="6" width="20" height="12" rx="4"/><path d="M6 12h4M8 10v4M15 11h.01M18 13h.01"/>',
+  expand: '<path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/>',
 };
 const icon = (name, cls = '') => `<svg class="icon ${cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[name] || ''}</svg>`;
 
@@ -230,7 +232,7 @@ function renderAuth(mode = 'login') {
 
 // ---------- shell ----------
 const NAV = [
-  ['#/', 'home', 'Inicio'], ['#/estudio', 'book', 'Estudiar'], ['#/explore', 'explore', 'Explorar'], ['#/notifications', 'bell', 'Notificaciones', 'notif'],
+  ['#/', 'home', 'Inicio'], ['#/estudio', 'book', 'Estudiar'], ['#/juegos', 'game', 'Juegos'], ['#/explore', 'explore', 'Explorar'], ['#/notifications', 'bell', 'Notificaciones', 'notif'],
   ['#/messages', 'mail', 'Mensajes', 'msgs'], ['#/bookmarks', 'bookmark', 'Guardados'], ['@me', 'user', 'Perfil'], ['#/settings', 'settings', 'Ajustes'],
 ];
 
@@ -257,7 +259,7 @@ function renderShell() {
     <aside class="aside" id="aside"></aside>
   </div>
   <nav class="mobile-bar">
-    ${NAV.filter(n => !['#/bookmarks', '#/settings'].includes(n[0])).map(([h, ic, label, badge]) => `<a href="${href(h)}" data-nav="${href(h)}" aria-label="${label}">${icon(ic)}${badge ? `<span class="badge" data-badge="${badge}" hidden></span>` : ''}</a>`).join('')}
+    ${NAV.filter(n => !['#/bookmarks', '#/settings', '#/explore'].includes(n[0])).map(([h, ic, label, badge]) => `<a href="${href(h)}" data-nav="${href(h)}" aria-label="${label}">${icon(ic)}${badge ? `<span class="badge" data-badge="${badge}" hidden></span>` : ''}</a>`).join('')}
   </nav>
   <button class="btn btn-primary fab" data-action="compose" aria-label="Publicar">${icon('plus')}</button>`;
   renderAside();
@@ -724,6 +726,29 @@ views.settings = async view => {
   };
 };
 
+// ---------- juegos ----------
+const JUEGOS = [
+  { id: 'alba', titulo: 'Fragmentos del Alba', autor: 'juan', src: '/juegos/alba/index.html', emoji: '🌅',
+    desc: 'Aventura de rol pixelada con personajes que conversan contigo gracias a la inteligencia artificial.' },
+];
+views.juegos = async (view, q, id) => {
+  const j = JUEGOS.find(x => x.id === id);
+  if (!j) {
+    view.innerHTML = `<div class="page-head"><h1>Juegos</h1></div>
+      <div class="games-grid">${JUEGOS.map(g => `<a class="card game-card" href="#/juegos/${g.id}">
+        <div class="game-cover">${g.emoji}</div>
+        <div class="card-pad"><div class="name">${esc(g.titulo)}</div><div class="muted small" style="margin-top:4px">${esc(g.desc)}</div>
+          <span class="btn btn-primary btn-sm" style="margin-top:12px">${icon('game', 'sm')} Jugar</span></div></a>`).join('')}</div>`;
+    return;
+  }
+  view.innerHTML = `<div class="page-head"><a class="icon-btn" href="#/juegos" aria-label="Volver">${icon('back')}</a><h1 class="ellipsis">${esc(j.titulo)}</h1><span class="spacer"></span>
+      <button class="btn btn-sm" id="game-full">${icon('expand', 'sm')} Pantalla completa</button></div>
+    <div class="game-frame card"><iframe id="game-if" src="${esc(j.src)}" title="${esc(j.titulo)}" allow="fullscreen; autoplay; clipboard-write" allowfullscreen></iframe></div>
+    <p class="muted small" style="margin:10px 4px">Las conversaciones con los personajes usan IA a través del servidor de Ondas: tus claves no quedan expuestas en la página.</p>`;
+  $('#game-full').onclick = () => { const f = $('#game-if'); (f.requestFullscreen || f.webkitRequestFullscreen)?.call(f); };
+  $('#game-if').focus();
+};
+
 function openEditProfile() {
   const me = state.me;
   let avatarData, coverData;
@@ -910,6 +935,7 @@ async function router() {
   if (first === 'bookmarks') return views.bookmarks(view, q);
   if (first === 'settings') return views.settings(view, q);
   if (first === 'estudio' && views.estudio) return views.estudio(view, q, parts.slice(1));
+  if (first === 'juegos') return views.juegos(view, q, second);
   if (first === 'post' && second) return views.post(view, q, second);
   if (first === 'u' && second) return views.profile(view, q, decodeURIComponent(second));
   view.innerHTML = `<div class="card">${emptyState('explore', 'Página no encontrada', '<a href="#/" style="color:var(--accent)">Volver al inicio</a>')}</div>`;

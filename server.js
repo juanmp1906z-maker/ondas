@@ -664,6 +664,73 @@ route('POST', '/api/study/attempt', async ({ user, body, res }) => {
   send(res, 201, { ok: true });
 });
 
+// ---------- Juegos: intermediario de IA para "Fragmentos del Alba" ----------
+// El juego ya no lleva claves: envía "srv:GRUPO:n" y aquí se cambia por la clave real guardada en ALBA_KEYS (.env).
+let ALBA = {};
+try { ALBA = JSON.parse(process.env.ALBA_KEYS || '{}'); } catch { console.error('ALBA_KEYS no es un JSON válido'); }
+const juegoHits = new Map();
+function juegoLimit(userId, kind, max) {
+  const id = `${kind}:${userId}`, t = now();
+  const list = (juegoHits.get(id) || []).filter(x => t - x < 60e3);
+  if (list.length >= max) throw new HttpError(429, 'Demasiadas peticiones del juego. Espera un momento.');
+  list.push(t); juegoHits.set(id, list);
+}
+function claveJuego(k, prov) {
+  const m = /^srv:([A-Z]+):(\d+)$/.exec(String(k || ''));
+  if (m) {
+    const v = (ALBA[m[1]] || [])[Number(m[2])];
+    if (!v) throw new HttpError(400, 'Clave del juego no configurada en el servidor');
+    return v;
+  }
+  // Claves propias que el jugador pegó en el menú del juego (se usan solo para su petición).
+  if (prov === 'groq' && /^gsk_[A-Za-z0-9]{20,}$/.test(k)) return k;
+  if (prov === 'gemini' && /^(AIza[0-9A-Za-z_-]{30,}|AQ\.[A-Za-z0-9_.-]{20,})$/.test(k)) return k;
+  throw new HttpError(400, 'Clave no válida');
+}
+async function reenviar(res, r) {
+  const text = await r.text();
+  const headers = { 'Content-Type': r.headers.get('content-type') || 'application/json; charset=utf-8' };
+  const ra = r.headers.get('retry-after'); if (ra) headers['Retry-After'] = ra;
+  res.writeHead(r.status, headers); res.end(text);
+}
+
+route('POST', '/api/juego/ia', async ({ user, body, res }) => {
+  juegoLimit(user.id, 'ia', 60);
+  const prov = body.prov, model = String(body.model || '');
+  if (!['groq', 'gemini'].includes(prov) || !/^[a-z0-9./_-]{3,60}$/i.test(model)) throw new HttpError(400, 'Petición no válida');
+  if (JSON.stringify(body.payload || {}).length > 200000) throw new HttpError(413, 'Petición demasiado grande');
+  const key = claveJuego(body.key, prov);
+  const ac = new AbortController(), to = setTimeout(() => ac.abort(), 45000);
+  try {
+    const r = prov === 'groq'
+      ? await fetch('https://api.groq.com/openai/v1/chat/completions', { method: 'POST', signal: ac.signal,
+          headers: { 'content-type': 'application/json', authorization: 'Bearer ' + key }, body: JSON.stringify({ ...body.payload, model }) })
+      : await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, { method: 'POST', signal: ac.signal,
+          headers: { 'content-type': 'application/json', 'x-goog-api-key': key }, body: JSON.stringify(body.payload || {}) });
+    await reenviar(res, r);
+  } catch (e) {
+    if (e instanceof HttpError) throw e;
+    throw new HttpError(502, e.name === 'AbortError' ? 'La IA tardó demasiado' : 'No se pudo conectar con la IA');
+  } finally { clearTimeout(to); }
+});
+
+async function hojaJuego(req, res, user, body, query) {
+  juegoLimit(user.id, 'sheet', 40);
+  if (!ALBA.SHEET) throw new HttpError(503, 'La hoja del juego no está configurada');
+  const url = new URL(ALBA.SHEET);
+  for (const [k, v] of query) url.searchParams.set(k, v);
+  const ac = new AbortController(), to = setTimeout(() => ac.abort(), 30000);
+  try {
+    const r = req.method === 'GET'
+      ? await fetch(url, { signal: ac.signal, redirect: 'follow' })
+      : await fetch(url, { method: 'POST', signal: ac.signal, redirect: 'follow', headers: { 'content-type': 'text/plain;charset=utf-8' }, body: JSON.stringify(body) });
+    await reenviar(res, r);
+  } catch (e) { throw new HttpError(502, 'No se pudo conectar con la hoja del juego'); }
+  finally { clearTimeout(to); }
+}
+route('GET', '/api/juego/sheet', ({ req, res, user, body, query }) => hojaJuego(req, res, user, body, query));
+route('POST', '/api/juego/sheet', ({ req, res, user, body, query }) => hojaJuego(req, res, user, body, query));
+
 // ---------- servidor ----------
 function serveStatic(req, res, pathname) {
   let base = PUBLIC_DIR, rel = pathname;
@@ -691,7 +758,7 @@ function serveStatic(req, res, pathname) {
 
 const server = http.createServer(async (req, res) => {
   res.setHeader('X-Content-Type-Options', 'nosniff');
-  res.setHeader('X-Frame-Options', 'DENY');
+  res.setHeader('X-Frame-Options', 'SAMEORIGIN'); // el juego se muestra dentro de la red social
   res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
   if (isHttps(req)) res.setHeader('Strict-Transport-Security', 'max-age=31536000');
   if (req.url === '/healthz') { res.writeHead(200); return res.end('ok'); }
