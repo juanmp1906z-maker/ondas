@@ -136,7 +136,7 @@ function md(src) {
     let m;
     if (!line.trim()) { closeAll(); continue; }
     if ((m = /^(#{2,4})\s+(.*)$/.exec(line))) { closeAll(); const h = m[1].length + 1; out.push(`<h${h}>${mdInline(m[2])}</h${h}>`); continue; }
-    if ((m = /^(\s*)[-•]\s+(.*)$/.exec(line))) { item(Math.floor(m[1].length / 2), 'ul', m[2]); continue; }
+    if ((m = /^(\s*)[-•*]\s+(.*)$/.exec(line))) { item(Math.floor(m[1].length / 2), 'ul', m[2]); continue; }
     if ((m = /^(\s*)\d+[.)]\s+(.*)$/.exec(line))) { item(Math.floor(m[1].length / 2), 'ol', m[2]); continue; }
     if ((m = /^&gt;&gt;\s?(.*)$/.exec(line)) || (m = /^&gt;\s?(.*)$/.exec(line))) {
       const kind = line.startsWith('&gt;&gt;') ? 'key' : 'note';

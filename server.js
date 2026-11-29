@@ -104,6 +104,38 @@ CREATE TABLE IF NOT EXISTS images (
   data BLOB NOT NULL,
   created_at INTEGER NOT NULL
 );
+CREATE TABLE IF NOT EXISTS songs (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  title TEXT NOT NULL,
+  artist TEXT NOT NULL DEFAULT '',
+  album TEXT NOT NULL DEFAULT '',
+  genre TEXT NOT NULL DEFAULT '',
+  genre_source TEXT NOT NULL DEFAULT '',
+  cover TEXT,
+  duration REAL NOT NULL DEFAULT 0,
+  size INTEGER NOT NULL,
+  mime TEXT NOT NULL,
+  chunks INTEGER NOT NULL,
+  plays INTEGER NOT NULL DEFAULT 0,
+  created_at INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS song_chunks (
+  song_id INTEGER NOT NULL REFERENCES songs(id) ON DELETE CASCADE,
+  idx INTEGER NOT NULL,
+  data BLOB NOT NULL,
+  PRIMARY KEY (song_id, idx)
+);
+CREATE INDEX IF NOT EXISTS idx_songs_user ON songs(user_id, id);
+CREATE TABLE IF NOT EXISTS ai_messages (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  role TEXT NOT NULL,
+  content TEXT NOT NULL,
+  sources TEXT,
+  created_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_ai_user ON ai_messages(user_id, id);
 CREATE TABLE IF NOT EXISTS app_config (
   key TEXT PRIMARY KEY,
   value TEXT NOT NULL,
@@ -316,7 +348,7 @@ const routes = [];
 const route = (method, pattern, handler, opts = {}) => {
   const keys = [];
   const re = new RegExp('^' + pattern.replace(/:(\w+)/g, (_, k) => { keys.push(k); return '([^/]+)'; }) + '$');
-  routes.push({ method, re, keys, handler, auth: opts.auth !== false });
+  routes.push({ method, re, keys, handler, auth: opts.auth !== false, raw: !!opts.raw });
 };
 
 async function newSessionCookie(userId, req) {
@@ -756,6 +788,280 @@ async function hojaJuego(req, res, user, body, query) {
 route('GET', '/api/juego/sheet', ({ req, res, user, body, query }) => hojaJuego(req, res, user, body, query));
 route('POST', '/api/juego/sheet', ({ req, res, user, body, query }) => hojaJuego(req, res, user, body, query));
 
+// ---------- Secretos de la app (Gemini): .env → se copian a Turso; en Render se leen de Turso ----------
+const SECRETOS = { GEMINI_API_KEY: process.env.GEMINI_API_KEY || '' };
+async function sincronizarSecretos() {
+  for (const name of Object.keys(SECRETOS)) {
+    try {
+      if (SECRETOS[name]) await db.prepare(`INSERT INTO app_config (key, value, updated_at) VALUES (?, ?, ?)
+        ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at`).run(name, SECRETOS[name], now());
+      else { const row = await db.prepare('SELECT value FROM app_config WHERE key = ?').get(name); if (row) SECRETOS[name] = row.value; }
+    } catch (e) { console.error('No se pudo sincronizar', name, e.message); }
+  }
+}
+
+// ---------- Gemini ----------
+const GEMINI_MODELS = ['gemini-flash-latest', 'gemini-3.5-flash-lite', 'gemini-3.1-flash-lite'];
+let busquedaGeminiHasta = 0; // si la búsqueda de Google da 429 (plan gratuito), se desactiva un tiempo
+async function gemini({ system, contents, search = false, max = 1400, temperature = 0.7, models = GEMINI_MODELS, timeout = 30000 }) {
+  if (!SECRETOS.GEMINI_API_KEY) await sincronizarSecretos();
+  const key = SECRETOS.GEMINI_API_KEY;
+  if (!key) throw new HttpError(503, 'El asistente IA no está configurado en el servidor');
+  let lastErr;
+  for (const model of models) {
+    const modos = search && now() > busquedaGeminiHasta ? [true, false] : [false];
+    for (const conBusqueda of modos) {
+      const body = { contents, generationConfig: { temperature, maxOutputTokens: max } };
+      if (system) body.systemInstruction = { parts: [{ text: system }] };
+      if (conBusqueda) body.tools = [{ google_search: {} }];
+      const ac = new AbortController(), to = setTimeout(() => ac.abort(), timeout);
+      try {
+        const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
+          method: 'POST', signal: ac.signal, headers: { 'content-type': 'application/json', 'x-goog-api-key': key }, body: JSON.stringify(body) });
+        const j = await r.json().catch(() => ({}));
+        if (r.ok) {
+          const c = j.candidates?.[0];
+          const text = (c?.content?.parts || []).filter(p => !p.thought).map(p => p.text || '').join('').trim();
+          if (!text) { lastErr = new Error('respuesta vacía'); continue; }
+          const sources = (c?.groundingMetadata?.groundingChunks || []).map(g => g.web).filter(Boolean).map(w => ({ title: w.title, url: w.uri }));
+          return { text, sources, model, searched: conBusqueda };
+        }
+        if (conBusqueda && r.status === 429) { busquedaGeminiHasta = now() + 6 * 3600e3; continue; }
+        lastErr = new Error(`Gemini ${r.status}: ${(j.error?.message || '').slice(0, 120)}`);
+        break; // probar el siguiente modelo
+      } catch (e) { lastErr = e.name === 'AbortError' ? new Error('Gemini tardó demasiado') : e; break; }
+      finally { clearTimeout(to); }
+    }
+  }
+  throw new HttpError(502, 'La IA no está disponible ahora mismo. ' + (lastErr?.message || ''));
+}
+
+// ---------- Noticias en tiempo real (Google Noticias, Ecuador) ----------
+const noticiasCache = new Map();
+const desentidad = s => s.replace(/<!\[CDATA\[|\]\]>/g, '').replace(/&amp;/g, '&').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>');
+async function noticias(q, n = 8) {
+  const url = q ? `https://news.google.com/rss/search?q=${encodeURIComponent(q)}&hl=es-419&gl=EC&ceid=EC:es-419`
+                : 'https://news.google.com/rss?hl=es-419&gl=EC&ceid=EC:es-419';
+  const hit = noticiasCache.get(url);
+  if (hit && now() - hit.t < 10 * 60e3) return hit.items.slice(0, n);
+  try {
+    const ac = new AbortController(), to = setTimeout(() => ac.abort(), 12000);
+    const xml = await fetch(url, { signal: ac.signal, headers: { 'user-agent': 'Mozilla/5.0 (Ondas)' } }).then(r => r.text()).finally(() => clearTimeout(to));
+    const items = [...xml.matchAll(/<item>([\s\S]*?)<\/item>/g)].map(m => {
+      const x = m[1], get = tag => desentidad((new RegExp(`<${tag}[^>]*>([\\s\\S]*?)</${tag}>`).exec(x) || [])[1] || '').trim();
+      const fuente = get('source');
+      return { title: get('title').replace(new RegExp(`\\s+-\\s+${fuente.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`), ''), url: get('link'), source: fuente, date: get('pubDate') };
+    }).filter(i => i.title && i.url);
+    noticiasCache.set(url, { t: now(), items });
+    return items.slice(0, n);
+  } catch { return hit ? hit.items.slice(0, n) : []; }
+}
+
+// ---------- Música ----------
+const MAX_SONG = 25 * 1024 * 1024, CHUNK = 1024 * 1024;
+const GENEROS = ['Pop', 'Rock', 'Reguetón', 'Trap', 'Hip hop / Rap', 'Salsa', 'Bachata', 'Merengue', 'Cumbia', 'Vallenato', 'Pasillo',
+  'Música andina', 'Balada', 'Bolero', 'Electrónica', 'Jazz', 'Blues', 'Clásica', 'Indie', 'Metal', 'Reggae', 'Country', 'R&B / Soul', 'Banda sonora', 'Podcast / Voz', 'Otro'];
+function readRaw(req, limit) {
+  return new Promise((resolve, reject) => {
+    const chunks = []; let size = 0;
+    req.on('data', c => { size += c.length; if (size > limit) { reject(new HttpError(413, 'El archivo supera los 25 MB')); req.destroy(); } else chunks.push(c); });
+    req.on('end', () => resolve(Buffer.concat(chunks)));
+    req.on('error', reject);
+  });
+}
+function tipoAudio(b) {
+  if (b.length < 16) return null;
+  if (b.slice(0, 3).toString('latin1') === 'ID3') return 'audio/mpeg';
+  if (b[0] === 0xff && (b[1] & 0xe0) === 0xe0) return 'audio/mpeg';
+  if (b.slice(4, 8).toString('latin1') === 'ftyp') return 'audio/mp4';
+  if (b.slice(0, 4).toString('latin1') === 'OggS') return 'audio/ogg';
+  if (b.slice(0, 4).toString('latin1') === 'RIFF' && b.slice(8, 12).toString('latin1') === 'WAVE') return 'audio/wav';
+  return null;
+}
+const SONG_SELECT = `SELECT s.id, s.title, s.artist, s.album, s.genre, s.genre_source, s.cover, s.duration, s.size, s.plays, s.created_at, s.user_id,
+  u.username, u.name FROM songs s JOIN users u ON u.id = s.user_id`;
+const shapeSong = s => ({ id: s.id, title: s.title, artist: s.artist, album: s.album, genre: s.genre, genre_source: s.genre_source, cover: s.cover,
+  duration: s.duration, size: s.size, plays: s.plays, created_at: s.created_at, uploader: { id: s.user_id, username: s.username, name: s.name } });
+
+const clasificando = new Map(); // id → momento del último intento
+async function clasificarGenero(id, title, artist, album) {
+  if (now() - (clasificando.get(id) || 0) < 60e3) return;
+  clasificando.set(id, now());
+  try {
+    const { text } = await gemini({
+      system: 'Eres un experto en música. Respondes con UNA sola etiqueta de la lista, sin nada más.',
+      contents: [{ role: 'user', parts: [{ text: `Canción: "${title}"${artist ? ` de ${artist}` : ''}${album ? ` (álbum: ${album})` : ''}.\nElige su género principal de esta lista exacta: ${GENEROS.join(' | ')}.` }] }],
+      max: 600, temperature: 0.2, timeout: 20000, models: ['gemini-3.5-flash-lite', 'gemini-3.1-flash-lite', 'gemini-flash-latest'] });
+    const g = GENEROS.find(x => text.toLowerCase().includes(x.toLowerCase())) || 'Otro';
+    await db.prepare("UPDATE songs SET genre = ?, genre_source = 'ia' WHERE id = ? AND genre = ''").run(g, id);
+  } catch (e) { console.warn('No se pudo clasificar el género:', e.message); }
+}
+
+route('POST', '/api/music', async ({ req, user, query, res }) => {
+  juegoLimit(user.id, 'upload', 10);
+  const title = cleanText(query.get('title'), 120);
+  if (!title) throw new HttpError(400, 'Escribe el nombre de la canción');
+  const artist = cleanText(query.get('artist'), 120), album = cleanText(query.get('album'), 120);
+  let genre = cleanText(query.get('genre'), 40); if (genre && !GENEROS.includes(genre)) genre = '';
+  const duration = Math.max(0, Math.min(36000, Number(query.get('duration')) || 0));
+  const buf = await readRaw(req, MAX_SONG);
+  const mime = tipoAudio(buf);
+  if (!mime) throw new HttpError(400, 'El archivo no parece ser música (MP3, M4A, OGG o WAV)');
+  const n = Math.ceil(buf.length / CHUNK);
+  const r = await db.prepare(`INSERT INTO songs (user_id, title, artist, album, genre, genre_source, duration, size, mime, chunks, created_at)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(user.id, title, artist, album, genre, genre ? 'usuario' : '', duration, buf.length, mime, n, now());
+  const id = r.lastInsertRowid;
+  try {
+    for (let i = 0; i < n; i++) await db.prepare('INSERT INTO song_chunks (song_id, idx, data) VALUES (?, ?, ?)').run(id, i, buf.subarray(i * CHUNK, (i + 1) * CHUNK));
+  } catch (e) {
+    await client.batch([{ sql: 'DELETE FROM song_chunks WHERE song_id = ?', args: [id] }, { sql: 'DELETE FROM songs WHERE id = ?', args: [id] }], 'write');
+    throw new HttpError(500, 'No se pudo guardar el audio');
+  }
+  if (!genre) clasificarGenero(id, title, artist, album); // en segundo plano
+  send(res, 201, { song: shapeSong(await db.prepare(`${SONG_SELECT} WHERE s.id = ?`).get(id)) });
+}, { raw: true });
+
+route('PUT', '/api/music/:id', async ({ user, params, body, res }) => {
+  const s = await db.prepare('SELECT * FROM songs WHERE id = ?').get(Number(params.id));
+  if (!s) throw new HttpError(404, 'Canción no encontrada');
+  if (s.user_id !== user.id) throw new HttpError(403, 'Solo quien subió la canción puede editarla');
+  const title = body.title !== undefined ? cleanText(body.title, 120) : s.title;
+  if (!title) throw new HttpError(400, 'El nombre no puede quedar vacío');
+  const artist = body.artist !== undefined ? cleanText(body.artist, 120) : s.artist;
+  const album = body.album !== undefined ? cleanText(body.album, 120) : s.album;
+  let genre = s.genre, gsrc = s.genre_source;
+  if (body.genre !== undefined) { const g = cleanText(body.genre, 40); if (g && GENEROS.includes(g)) { genre = g; gsrc = 'usuario'; } }
+  let cover = s.cover;
+  if (body.cover === null) { await deleteImage(s.cover); cover = null; }
+  else if (typeof body.cover === 'string' && body.cover.startsWith('data:')) { const nuevo = await saveDataUrl(body.cover); await deleteImage(s.cover); cover = nuevo; }
+  await db.prepare('UPDATE songs SET title = ?, artist = ?, album = ?, genre = ?, genre_source = ?, cover = ? WHERE id = ?').run(title, artist, album, genre, gsrc, cover, s.id);
+  send(res, 200, { song: shapeSong(await db.prepare(`${SONG_SELECT} WHERE s.id = ?`).get(s.id)) });
+});
+
+route('GET', '/api/music', async ({ user, query, res }) => {
+  const conds = [], args = [];
+  if (query.get('scope') === 'mine') { conds.push('s.user_id = ?'); args.push(user.id); }
+  const genre = cleanText(query.get('genre'), 40); if (genre) { conds.push('s.genre = ?'); args.push(genre); }
+  const q = cleanText(query.get('q'), 80); if (q) { conds.push('(s.title LIKE ? OR s.artist LIKE ? OR s.album LIKE ?)'); args.push(`%${q}%`, `%${q}%`, `%${q}%`); }
+  const order = query.get('sort') === 'plays' ? 's.plays DESC, s.id DESC' : 's.id DESC';
+  const rows = await db.prepare(`${SONG_SELECT} ${conds.length ? 'WHERE ' + conds.join(' AND ') : ''} ORDER BY ${order} LIMIT 200`).all(...args);
+  // Reintenta en segundo plano el género de las canciones que se quedaron sin clasificar.
+  rows.filter(s => !s.genre).slice(0, 3).forEach(s => clasificarGenero(s.id, s.title, s.artist, s.album));
+  send(res, 200, { songs: rows.map(shapeSong), genres: GENEROS });
+});
+
+route('GET', '/api/music/:id/audio', async ({ req, params, res }) => {
+  const s = await db.prepare('SELECT id, size, mime, chunks FROM songs WHERE id = ?').get(Number(params.id));
+  if (!s) throw new HttpError(404, 'Canción no encontrada');
+  const total = s.size;
+  const m = /bytes=(\d*)-(\d*)/.exec(req.headers.range || '');
+  const base = { 'Content-Type': s.mime, 'Accept-Ranges': 'bytes', 'Cache-Control': 'private, max-age=86400' };
+  if (!m) {
+    res.writeHead(200, { ...base, 'Content-Length': total });
+    for (let i = 0; i < s.chunks; i++) {
+      const c = await db.prepare('SELECT data FROM song_chunks WHERE song_id = ? AND idx = ?').get(s.id, i);
+      if (!c) break;
+      if (!res.write(Buffer.from(c.data))) await new Promise(r => res.once('drain', r));
+    }
+    return res.end();
+  }
+  let start = m[1] === '' ? Math.max(0, total - Number(m[2] || 0)) : Number(m[1]);
+  let end = m[1] !== '' && m[2] !== '' ? Math.min(Number(m[2]), total - 1) : total - 1;
+  if (start >= total || start > end) { res.writeHead(416, { 'Content-Range': `bytes */${total}` }); return res.end(); }
+  end = Math.min(end, start + 2 * CHUNK - 1); // máximo 2 MB por respuesta
+  const c0 = Math.floor(start / CHUNK), c1 = Math.floor(end / CHUNK);
+  const rows = await db.prepare('SELECT data FROM song_chunks WHERE song_id = ? AND idx BETWEEN ? AND ? ORDER BY idx').all(s.id, c0, c1);
+  const buf = Buffer.concat(rows.map(r => Buffer.from(r.data))).subarray(start - c0 * CHUNK, end - c0 * CHUNK + 1);
+  res.writeHead(206, { ...base, 'Content-Length': buf.length, 'Content-Range': `bytes ${start}-${start + buf.length - 1}/${total}` });
+  res.end(buf);
+});
+
+route('POST', '/api/music/:id/play', async ({ params, res }) => {
+  await db.prepare('UPDATE songs SET plays = plays + 1 WHERE id = ?').run(Number(params.id));
+  send(res, 200, { ok: true });
+});
+
+route('DELETE', '/api/music/:id', async ({ user, params, res }) => {
+  const s = await db.prepare('SELECT * FROM songs WHERE id = ?').get(Number(params.id));
+  if (!s) throw new HttpError(404, 'Canción no encontrada');
+  if (s.user_id !== user.id) throw new HttpError(403, 'Solo quien subió la canción puede borrarla');
+  await client.batch([{ sql: 'DELETE FROM song_chunks WHERE song_id = ?', args: [s.id] }, { sql: 'DELETE FROM songs WHERE id = ?', args: [s.id] }], 'write');
+  await deleteImage(s.cover);
+  send(res, 200, { ok: true });
+});
+
+// ---------- Asistente IA (Onda IA) ----------
+const fechaEc = () => new Date().toLocaleString('es-EC', { timeZone: 'America/Guayaquil', dateStyle: 'full', timeStyle: 'short' });
+const hace = ts => { const m = Math.round((now() - ts) / 60000); return m < 60 ? `hace ${m} min` : m < 1440 ? `hace ${Math.round(m / 60)} h` : `hace ${Math.round(m / 1440)} d`; };
+async function contextoApp(user) {
+  const [perfil, posts, songs, misSongs, notif, msgs, study, prog, sim, tags] = await Promise.all([
+    publicUser(user),
+    db.prepare(`SELECT p.content, p.created_at, u.username, (SELECT COUNT(*) FROM likes WHERE post_id = p.id) AS likes,
+      (SELECT COUNT(*) FROM comments WHERE post_id = p.id) AS comments FROM posts p JOIN users u ON u.id = p.user_id ORDER BY p.id DESC LIMIT 15`).all(),
+    db.prepare('SELECT s.title, s.artist, s.genre, s.plays, u.username FROM songs s JOIN users u ON u.id = s.user_id ORDER BY s.plays DESC, s.id DESC LIMIT 15').all(),
+    db.prepare('SELECT COUNT(*) AS n FROM songs WHERE user_id = ?').get(user.id),
+    db.prepare('SELECT COUNT(*) AS n FROM notifications WHERE user_id = ? AND is_read = 0').get(user.id),
+    db.prepare('SELECT COUNT(*) AS n FROM messages WHERE receiver_id = ? AND is_read = 0').get(user.id),
+    db.prepare('SELECT career, exam_date, hours_per_day FROM study_profiles WHERE user_id = ?').get(user.id),
+    db.prepare('SELECT COUNT(*) AS temas, SUM(completed) AS aprobados, ROUND(AVG(best_score)) AS promedio FROM study_progress WHERE user_id = ? AND attempts > 0').get(user.id),
+    db.prepare("SELECT score, created_at FROM quiz_attempts WHERE user_id = ? AND topic_id = 'simulacro' ORDER BY id DESC LIMIT 1").get(user.id),
+    db.prepare('SELECT content FROM posts ORDER BY id DESC LIMIT 300').all(),
+  ]);
+  const cuenta = {};
+  for (const r of tags) for (const t of new Set((r.content.match(/#[\p{L}\p{N}_]+/gu) || []).map(x => x.toLowerCase()))) cuenta[t] = (cuenta[t] || 0) + 1;
+  const trending = Object.entries(cuenta).sort((a, b) => b[1] - a[1]).slice(0, 6).map(([t, n]) => `${t} (${n})`).join(', ');
+  return [
+    `FECHA Y HORA ACTUAL (Ecuador): ${fechaEc()}`,
+    `USUARIO CON EL QUE HABLAS: ${perfil.name} (@${perfil.username}). Bio: ${perfil.bio || '—'}. Publicaciones: ${perfil.stats.posts}, seguidores: ${perfil.stats.followers}, siguiendo: ${perfil.stats.following}. Notificaciones sin leer: ${notif.n}. Mensajes sin leer: ${msgs.n}.`,
+    study ? `ESTUDIO: prepara el ingreso a ${study.career} en la ULEAM; examen: ${study.exam_date || 'sin fecha'}; ${study.hours_per_day} h/día. Temas con cuestionario: ${prog?.temas || 0}, aprobados: ${prog?.aprobados || 0}, promedio de mejores notas: ${prog?.promedio ?? '—'}%. Último simulacro: ${sim ? Math.round(sim.score) + '/1000, ' + hace(sim.created_at) : 'ninguno'}.` : 'ESTUDIO: aún no creó su perfil de estudio (sección Estudiar).',
+    `TENDENCIAS EN ONDAS: ${trending || 'ninguna'}`,
+    `ÚLTIMAS PUBLICACIONES EN ONDAS:\n${posts.map(p => `- @${p.username} (${hace(p.created_at)}, ${p.likes} me gusta, ${p.comments} comentarios): ${p.content.slice(0, 200).replace(/\n/g, ' ')}`).join('\n') || '(ninguna)'}`,
+    `MÚSICA EN ONDAS (más escuchadas): ${songs.map(s => `"${s.title}"${s.artist ? ' de ' + s.artist : ''} [${s.genre || 'sin género'}, ${s.plays} reproducciones, subida por @${s.username}]`).join('; ') || 'todavía no hay canciones'}. Canciones subidas por este usuario: ${misSongs.n}.`,
+  ].join('\n\n');
+}
+const SISTEMA_IA = `Eres "Onda IA", el asistente inteligente de la red social Ondas (como Meta AI en Facebook). Respondes siempre en español, de forma clara, cercana y útil.
+Qué es Ondas: red social con Inicio (publicaciones de quienes sigues y "Para ti"), Explorar, Notificaciones, Mensajes, Guardados, Perfil, Estudiar (simulador para el examen de ingreso a la ULEAM: temario oficial, 4 niveles por tema, cuestionarios, cronograma, simulacro de 80 preguntas, biblioteca y preguntas de exámenes oficiales), Juegos (Fragmentos del Alba) y Música (subir y escuchar MP3 con portada, artista y género).
+Reglas:
+- Usa el CONTEXTO DE LA APP (datos en tiempo real) para responder sobre Ondas, el usuario, publicaciones, tendencias, música y su progreso de estudio. No inventes datos de la app que no estén en el contexto.
+- Para noticias y hechos actuales usa las NOTICIAS RECIENTES proporcionadas (y la búsqueda si está disponible). Menciona la fuente y la fecha. Si no tienes información suficiente o reciente, dilo con honestidad.
+- Política y elecciones: da información verificada, equilibrada y neutral (fechas, candidatos, cómo votar, resultados oficiales). No recomiendes por quién votar ni des opiniones partidistas. Remite al CNE para información oficial en Ecuador.
+- Salud, medicina, derecho o finanzas: orienta con información general y recomienda consultar a un profesional cuando corresponda.
+- Puedes asesorar en cualquier tema: estudios, tareas, programación, escritura, emociones (con empatía; ante una crisis, sugiere buscar ayuda profesional o llamar al 911 en Ecuador).
+- Formato: respuestas breves por defecto; usa listas con guiones y **negritas** cuando ayuden.`;
+
+route('GET', '/api/ai', async ({ user, res }) => {
+  const rows = await db.prepare('SELECT id, role, content, sources, created_at FROM ai_messages WHERE user_id = ? ORDER BY id DESC LIMIT 60').all(user.id);
+  send(res, 200, { messages: rows.reverse().map(r => ({ ...r, sources: r.sources ? JSON.parse(r.sources) : [] })) });
+});
+
+route('POST', '/api/ai', async ({ user, body, res }) => {
+  juegoLimit(user.id, 'ai', 12);
+  const message = cleanText(body.message, 2000);
+  if (!message) throw new HttpError(400, 'Escribe un mensaje');
+  await db.prepare('INSERT INTO ai_messages (user_id, role, content, created_at) VALUES (?, ?, ?, ?)').run(user.id, 'user', message, now());
+  const historial = (await db.prepare('SELECT role, content FROM ai_messages WHERE user_id = ? ORDER BY id DESC LIMIT 14').all(user.id)).reverse();
+  // Palabras clave de la pregunta (sin palabras vacías) para buscar noticias relacionadas.
+  const VACIAS = new Set('el la los las un una unos unas de del al a en y o que qué cual cuál cuales cuáles como cómo para por con sin sobre me mi mis tu tus su sus es son hay dime dame quiero puedes podrías hoy ahora noticias noticia importantes importante últimas ultimas recientes se lo le les esto esta este eso más mas muy cuáles 3 tres dos cinco'.split(' '));
+  const claves = message.toLowerCase().replace(/[¿?¡!.,;:()"']/g, ' ').split(/\s+/).filter(w => w.length > 2 && !VACIAS.has(w)).slice(0, 7).join(' ');
+  const [ctx, portada, busqueda] = await Promise.all([contextoApp(user), noticias('Ecuador', 7), claves ? noticias(claves, 6) : []]);
+  const vistos = new Set(), lista = [...busqueda, ...portada].filter(n => !vistos.has(n.url) && vistos.add(n.url));
+  const bloqueNoticias = lista.map((n, i) => `[${i + 1}] ${n.title} — ${n.source} (${n.date ? new Date(n.date).toLocaleDateString('es-EC', { timeZone: 'America/Guayaquil' }) : 's/f'})`).join('\n');
+  const contents = historial.map(m => ({ role: m.role === 'user' ? 'user' : 'model', parts: [{ text: m.content }] }));
+  const system = `${SISTEMA_IA}\n\n=== CONTEXTO DE LA APP (tiempo real) ===\n${ctx}\n\n=== NOTICIAS RECIENTES (Google Noticias, Ecuador) ===\n${bloqueNoticias || '(no disponibles ahora)'}\nCuando uses una noticia, cítala con su número entre corchetes, por ejemplo [2].`;
+  const r = await gemini({ system, contents, search: true, timeout: 20000, models: ['gemini-flash-latest', 'gemini-3.5-flash-lite', 'gemini-3.1-flash-lite'] });
+  const citadas = [...new Set([...r.text.matchAll(/\[(\d{1,2}(?:\s*[,y]\s*\d{1,2})*)\]/g)].flatMap(m => m[1].split(/\s*[,y]\s*/).map(Number)))]
+    .filter(i => i >= 1 && i <= lista.length).sort((a, b) => a - b);
+  const sources = r.sources.length ? r.sources : citadas.map(i => ({ n: i, title: lista[i - 1].title, url: lista[i - 1].url, source: lista[i - 1].source }));
+  const ins = await db.prepare('INSERT INTO ai_messages (user_id, role, content, sources, created_at) VALUES (?, ?, ?, ?, ?)')
+    .run(user.id, 'assistant', r.text, JSON.stringify(sources), now());
+  send(res, 200, { message: { id: ins.lastInsertRowid, role: 'assistant', content: r.text, sources, created_at: now() } });
+});
+
+route('DELETE', '/api/ai', async ({ user, res }) => {
+  await db.prepare('DELETE FROM ai_messages WHERE user_id = ?').run(user.id);
+  send(res, 200, { ok: true });
+});
+
 // ---------- servidor ----------
 function serveStatic(req, res, pathname) {
   let base = PUBLIC_DIR, rel = pathname;
@@ -797,7 +1103,7 @@ const server = http.createServer(async (req, res) => {
       const params = Object.fromEntries(r.keys.map((k, i) => [k, decodeURIComponent(m[i + 1])]));
       const user = await currentUser(req);
       if (r.auth && !user) throw new HttpError(401, 'Inicia sesión para continuar');
-      const body = ['POST', 'PUT'].includes(req.method) ? await readBody(req) : {};
+      const body = ['POST', 'PUT'].includes(req.method) && !r.raw ? await readBody(req) : {};
       return await r.handler({ req, res, user, params, body, query: url.searchParams });
     }
     throw new HttpError(404, 'Ruta no encontrada');
@@ -862,6 +1168,7 @@ async function seed() {
     await client.executeMultiple(SCHEMA);
     await seed();
     await sincronizarClavesJuego();
+    await sincronizarSecretos();
     await db.prepare('DELETE FROM sessions WHERE created_at < ?').run(now() - SESSION_DAYS * 86400e3);
   } catch (e) {
     console.error('\n❌ No se pudo conectar con la base de datos:', e.message);

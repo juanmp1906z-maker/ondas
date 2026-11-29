@@ -35,6 +35,15 @@ const ICONS = {
   book: '<path d="M2 4h6a4 4 0 0 1 4 4v13a3 3 0 0 0-3-3H2z"/><path d="M22 4h-6a4 4 0 0 0-4 4v13a3 3 0 0 1 3-3h7z"/>',
   game: '<rect x="2" y="6" width="20" height="12" rx="4"/><path d="M6 12h4M8 10v4M15 11h.01M18 13h.01"/>',
   expand: '<path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/>',
+  music: '<path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/>',
+  play: '<path d="M7 4v16l13-8z" fill="currentColor"/>',
+  pause: '<rect x="6" y="4" width="4" height="16" rx="1" fill="currentColor"/><rect x="14" y="4" width="4" height="16" rx="1" fill="currentColor"/>',
+  next: '<path d="M5 4l10 8-10 8z" fill="currentColor"/><path d="M19 5v14"/>',
+  prev: '<path d="M19 20L9 12l10-8z" fill="currentColor"/><path d="M5 19V5"/>',
+  upload: '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="M17 8l-5-5-5 5M12 3v12"/>',
+  pencil: '<path d="M17 3a2.8 2.8 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5z"/>',
+  sparkle: '<path d="M12 3l1.9 5.8L20 11l-6.1 2.2L12 19l-1.9-5.8L4 11l6.1-2.2z"/><path d="M19 3v4M17 5h4"/>',
+  volume: '<path d="M11 5L6 9H2v6h4l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M19 5a10 10 0 0 1 0 14"/>',
 };
 const icon = (name, cls = '') => `<svg class="icon ${cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[name] || ''}</svg>`;
 
@@ -232,7 +241,7 @@ function renderAuth(mode = 'login') {
 
 // ---------- shell ----------
 const NAV = [
-  ['#/', 'home', 'Inicio'], ['#/estudio', 'book', 'Estudiar'], ['#/juegos', 'game', 'Juegos'], ['#/explore', 'explore', 'Explorar'], ['#/notifications', 'bell', 'Notificaciones', 'notif'],
+  ['#/', 'home', 'Inicio'], ['#/asistente', 'sparkle', 'Onda IA'], ['#/estudio', 'book', 'Estudiar'], ['#/musica', 'music', 'Música'], ['#/juegos', 'game', 'Juegos'], ['#/explore', 'explore', 'Explorar'], ['#/notifications', 'bell', 'Notificaciones', 'notif'],
   ['#/messages', 'mail', 'Mensajes', 'msgs'], ['#/bookmarks', 'bookmark', 'Guardados'], ['@me', 'user', 'Perfil'], ['#/settings', 'settings', 'Ajustes'],
 ];
 
@@ -253,13 +262,14 @@ function renderShell() {
     </nav>
     <main class="main">
       <div class="mobile-top"><a class="brand" href="#/"><span class="brand-logo">${icon('wave')}</span>Ondas</a>
-        <a href="#/settings" class="icon-btn" aria-label="Ajustes">${icon('settings')}</a></div>
+        <span class="row" style="gap:2px"><a href="#/notifications" class="icon-btn" aria-label="Notificaciones" style="position:relative">${icon('bell')}<span class="badge" data-badge="notif" hidden style="position:absolute;top:0;right:0;min-width:16px;height:16px;font-size:10px"></span></a>
+        <a href="#/settings" class="icon-btn" aria-label="Ajustes">${icon('settings')}</a></span></div>
       <div id="view"></div>
     </main>
     <aside class="aside" id="aside"></aside>
   </div>
   <nav class="mobile-bar">
-    ${NAV.filter(n => !['#/bookmarks', '#/settings', '#/explore'].includes(n[0])).map(([h, ic, label, badge]) => `<a href="${href(h)}" data-nav="${href(h)}" aria-label="${label}">${icon(ic)}${badge ? `<span class="badge" data-badge="${badge}" hidden></span>` : ''}</a>`).join('')}
+    ${NAV.filter(n => !['#/bookmarks', '#/settings', '#/explore', '#/asistente', '#/notifications'].includes(n[0])).map(([h, ic, label, badge]) => `<a href="${href(h)}" data-nav="${href(h)}" aria-label="${label}">${icon(ic)}${badge ? `<span class="badge" data-badge="${badge}" hidden></span>` : ''}</a>`).join('')}
   </nav>
   <button class="btn btn-primary fab" data-action="compose" aria-label="Publicar">${icon('plus')}</button>`;
   renderAside();
@@ -940,6 +950,8 @@ async function router() {
   if (first === 'settings') return views.settings(view, q);
   if (first === 'estudio' && views.estudio) return views.estudio(view, q, parts.slice(1));
   if (first === 'juegos') return views.juegos(view, q, second);
+  if (first === 'musica' && views.musica) return views.musica(view, q);
+  if (first === 'asistente' && views.asistente) return views.asistente(view, q);
   if (first === 'post' && second) return views.post(view, q, second);
   if (first === 'u' && second) return views.profile(view, q, decodeURIComponent(second));
   view.innerHTML = `<div class="card">${emptyState('explore', 'Página no encontrada', '<a href="#/" style="color:var(--accent)">Volver al inicio</a>')}</div>`;
