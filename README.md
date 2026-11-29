@@ -106,3 +106,20 @@ Visor Three.js (`public/anatomia/visor.js`) con modelos anatómicos reales:
 y `manifiesto.json` con el nombre de cada pieza en español e inglés y la ficha a la que pertenece. Los sistemas marcados
 por defecto se descargan al abrir; arterias, venas, músculos y ojos/oído se descargan al activarlos.
 Las fichas detalladas están en `public/anatomia/fichas-*.js`.
+
+## Laboratorio virtual (`#/lab`)
+
+Código en `public/lab/` (módulos ES cargados bajo demanda):
+
+- **Química** (`quimica.js`): balanceo exacto por el método algebraico (espacio nulo con fracciones BigInt; admite
+  paréntesis, hidratos e iones), tipo de reacción, masa molar y composición, estequiometría con reactivo limitante y
+  rendimiento, y simulador de cinética/equilibrio (RK4) con Le Châtelier.
+- **Matemática** (`ejercicios.js` + math.js): graficador con derivada simbólica, raíces, extremos e integral (Simpson);
+  resolución paso a paso de ecuaciones y sistemas (Cramer); generador de ejercicios de razonamiento numérico.
+- **Reactores** (`modelos.js`): batch, CSTR (transitorio, multiplicidad adiabática G/R), PFR y comparación con la curva
+  de Levenspiel, con Arrhenius y balance de energía adiabático. Basado en B. Andersson, *Chemical Reaction Engineering*
+  (Chalmers, 2026, CC BY-NC-SA 4.0).
+- **Bioprocesos**: biorreactor en lote, lote alimentado y quimiostato con Monod, Luedeking-Piret, mantenimiento,
+  inhibición por producto y oxígeno (kLa); curva de estado estacionario del quimiostato y lavado.
+
+Librerías incluidas en `public/vendor/`: math.js 13.2 (Apache-2.0) y Chart.js 4.4 (MIT).

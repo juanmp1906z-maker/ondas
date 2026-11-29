@@ -33,6 +33,7 @@ const ICONS = {
   users: '<path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.9M16 3.1a4 4 0 0 1 0 7.8"/>',
   lock: '<rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/>',
   book: '<path d="M2 4h6a4 4 0 0 1 4 4v13a3 3 0 0 0-3-3H2z"/><path d="M22 4h-6a4 4 0 0 0-4 4v13a3 3 0 0 1 3-3h7z"/>',
+  flask: '<path d="M9 3h6M10 3v6.2L4.6 18.4A1.7 1.7 0 0 0 6.1 21h11.8a1.7 1.7 0 0 0 1.5-2.6L14 9.2V3"/><path d="M7.2 14h9.6"/>',
   game: '<rect x="2" y="6" width="20" height="12" rx="4"/><path d="M6 12h4M8 10v4M15 11h.01M18 13h.01"/>',
   expand: '<path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/>',
   music: '<path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/>',
@@ -244,7 +245,7 @@ function renderAuth(mode = 'login') {
 
 // ---------- shell ----------
 const NAV = [
-  ['#/', 'home', 'Inicio'], ['#/asistente', 'sparkle', 'Onda IA'], ['#/estudio', 'book', 'Estudiar'], ['#/musica', 'music', 'Música'], ['#/juegos', 'game', 'Juegos'], ['#/explore', 'explore', 'Explorar'], ['#/notifications', 'bell', 'Notificaciones', 'notif'],
+  ['#/', 'home', 'Inicio'], ['#/asistente', 'sparkle', 'Onda IA'], ['#/estudio', 'book', 'Estudiar'], ['#/lab', 'flask', 'Laboratorio'], ['#/musica', 'music', 'Música'], ['#/juegos', 'game', 'Juegos'], ['#/explore', 'explore', 'Explorar'], ['#/notifications', 'bell', 'Notificaciones', 'notif'],
   ['#/messages', 'mail', 'Mensajes', 'msgs'], ['#/bookmarks', 'bookmark', 'Guardados'], ['@me', 'user', 'Perfil'], ['#/settings', 'settings', 'Ajustes'],
 ];
 
@@ -272,7 +273,7 @@ function renderShell() {
     <aside class="aside" id="aside"></aside>
   </div>
   <nav class="mobile-bar">
-    ${NAV.filter(n => !['#/bookmarks', '#/settings', '#/explore', '#/asistente', '#/notifications'].includes(n[0])).map(([h, ic, label, badge]) => `<a href="${href(h)}" data-nav="${href(h)}" aria-label="${label}">${icon(ic)}${badge ? `<span class="badge" data-badge="${badge}" hidden></span>` : ''}</a>`).join('')}
+    ${NAV.filter(n => !['#/bookmarks', '#/settings', '#/explore', '#/asistente', '#/notifications', '#/lab'].includes(n[0])).map(([h, ic, label, badge]) => `<a href="${href(h)}" data-nav="${href(h)}" aria-label="${label}">${icon(ic)}${badge ? `<span class="badge" data-badge="${badge}" hidden></span>` : ''}</a>`).join('')}
   </nav>
   <button class="btn btn-primary fab" data-action="compose" aria-label="Publicar">${icon('plus')}</button>`;
   renderAside();
@@ -958,6 +959,7 @@ async function router() {
   if (first === 'settings') return views.settings(view, q);
   if (first === 'estudio' && views.estudio) return views.estudio(view, q, parts.slice(1));
   if (first === 'juegos') return views.juegos(view, q, second);
+  if (first === 'lab') return import('/lab/lab.js?v=1').then(m => m.vista(view, parts.slice(1))).catch(e => { view.innerHTML = `<div class="card">${emptyState('x', 'No se pudo abrir el laboratorio', esc(e.message))}</div>`; });
   if (first === 'musica' && views.musica) return views.musica(view, q);
   if (first === 'asistente' && views.asistente) return views.asistente(view, q);
   if (first === 'post' && second) return views.post(view, q, second);

@@ -347,6 +347,12 @@ function renderDashboard(view, temas) {
         <div class="muted small">Modelo anatómico real con más de 2.000 piezas: huesos, músculos, órganos, vasos y nervios. Toca cada estructura para ver su ficha completa y lo que más preguntan en el examen.</div></div>
       <span class="btn btn-primary">Explorar</span>
     </a>
+    <a class="card card-pad sim-card ana-promo lab-promo" href="#/lab" style="margin-top:14px">
+      <div class="ana-promo-ico lab-promo-ico">🧪</div>
+      <div><h3 class="section-title" style="margin:0 0 4px">Laboratorio virtual</h3>
+        <div class="muted small">Balancea ecuaciones químicas, practica razonamiento numérico con soluciones paso a paso y opera reactores y biorreactores simulados.</div></div>
+      <span class="btn btn-primary">Abrir</span>
+    </a>
     <div class="card card-pad sim-card" style="margin-top:14px">
       <div><h3 class="section-title" style="margin:0 0 4px">📋 Preguntas de exámenes oficiales</h3>
         <div class="muted small">${(window.ESTUDIO_OFICIALES || []).length} preguntas publicadas por las instituciones: los ejemplos oficiales del instructivo de la ULEAM y un examen de admisión de Biología de la ESPOL.</div></div>
