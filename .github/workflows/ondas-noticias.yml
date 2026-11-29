@@ -1,0 +1,22 @@
+# Mantiene el feed de la cuenta oficial ONDAS: cada 15 minutos llama al servidor,
+# que solo publica una noticia nueva si ya pasó su intervalo (20 min por defecto).
+# También evita que el plan gratuito de Render deje el servidor dormido.
+name: ONDAS - noticias automáticas
+
+on:
+  schedule:
+    - cron: "*/15 * * * *"
+  workflow_dispatch: {}
+
+jobs:
+  publicar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Despertar el servidor y pedir una noticia
+        run: |
+          for i in 1 2 3; do
+            if curl -fsS --max-time 120 "https://ondas-n23l.onrender.com/api/bot/tick"; then echo; exit 0; fi
+            echo "Intento $i falló (el servidor puede estar despertando); reintento en 30 s"; sleep 30
+          done
+          exit 0

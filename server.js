@@ -136,6 +136,12 @@ CREATE TABLE IF NOT EXISTS ai_messages (
   created_at INTEGER NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_ai_user ON ai_messages(user_id, id);
+CREATE TABLE IF NOT EXISTS news_posted (
+  hash TEXT PRIMARY KEY,
+  post_id INTEGER,
+  topic TEXT,
+  created_at INTEGER NOT NULL
+);
 CREATE TABLE IF NOT EXISTS app_config (
   key TEXT PRIMARY KEY,
   value TEXT NOT NULL,
@@ -369,6 +375,8 @@ route('POST', '/api/register', async ({ req, body, res }) => {
   if (body.password_confirm !== undefined && body.password_confirm !== password) throw new HttpError(400, 'Las contraseñas no coinciden');
   if (await db.prepare('SELECT 1 FROM users WHERE username = ?').get(username)) throw new HttpError(409, 'Ese nombre de usuario ya está en uso');
   const id = await createUser(username, name, password);
+  const bot = await db.prepare('SELECT id FROM users WHERE username = ?').get('ondas');
+  if (bot) await db.prepare('INSERT OR IGNORE INTO follows (follower_id, following_id, created_at) VALUES (?, ?, ?)').run(id, bot.id, now());
   const u = await db.prepare('SELECT * FROM users WHERE id = ?').get(id);
   send(res, 201, { user: await publicUser(u) }, { 'Set-Cookie': await newSessionCookie(id, req) });
 }, { auth: false });
@@ -789,7 +797,7 @@ route('GET', '/api/juego/sheet', ({ req, res, user, body, query }) => hojaJuego(
 route('POST', '/api/juego/sheet', ({ req, res, user, body, query }) => hojaJuego(req, res, user, body, query));
 
 // ---------- Secretos de la app (Gemini): .env → se copian a Turso; en Render se leen de Turso ----------
-const SECRETOS = { GEMINI_API_KEY: process.env.GEMINI_API_KEY || '' };
+const SECRETOS = { GEMINI_API_KEY: process.env.GEMINI_API_KEY || '', BOT_GEMINI_KEYS: process.env.BOT_GEMINI_KEYS || '' };
 async function sincronizarSecretos() {
   for (const name of Object.keys(SECRETOS)) {
     try {
@@ -803,9 +811,9 @@ async function sincronizarSecretos() {
 // ---------- Gemini ----------
 const GEMINI_MODELS = ['gemini-flash-latest', 'gemini-3.5-flash-lite', 'gemini-3.1-flash-lite'];
 let busquedaGeminiHasta = 0; // si la búsqueda de Google da 429 (plan gratuito), se desactiva un tiempo
-async function gemini({ system, contents, search = false, max = 1400, temperature = 0.7, models = GEMINI_MODELS, timeout = 30000 }) {
-  if (!SECRETOS.GEMINI_API_KEY) await sincronizarSecretos();
-  const key = SECRETOS.GEMINI_API_KEY;
+async function gemini({ system, contents, search = false, max = 1400, temperature = 0.7, models = GEMINI_MODELS, timeout = 30000, key: claveFija }) {
+  if (!claveFija && !SECRETOS.GEMINI_API_KEY) await sincronizarSecretos();
+  const key = claveFija || SECRETOS.GEMINI_API_KEY;
   if (!key) throw new HttpError(503, 'El asistente IA no está configurado en el servidor');
   let lastErr;
   for (const model of models) {
@@ -1062,6 +1070,151 @@ route('DELETE', '/api/ai', async ({ user, res }) => {
   send(res, 200, { ok: true });
 });
 
+// ---------- Llamadas y videollamadas (señalización WebRTC por Server-Sent Events) ----------
+// El audio y el video viajan directo entre los navegadores (WebRTC); el servidor solo pasa los mensajes de conexión.
+const rtcClientes = new Map(); // userId → Set(res)
+function rtcEnviar(userId, evento) {
+  const set = rtcClientes.get(userId); if (!set) return 0;
+  const data = `data: ${JSON.stringify(evento)}\n\n`;
+  for (const r of set) { try { r.write(data); } catch {} }
+  return set.size;
+}
+async function sonContactos(a, b) {
+  const r = await db.prepare(`SELECT
+    EXISTS(SELECT 1 FROM follows WHERE (follower_id = ? AND following_id = ?) OR (follower_id = ? AND following_id = ?)) AS f,
+    EXISTS(SELECT 1 FROM messages WHERE (sender_id = ? AND receiver_id = ?) OR (sender_id = ? AND receiver_id = ?)) AS m`).get(a, b, b, a, a, b, b, a);
+  return !!(r.f || r.m);
+}
+route('GET', '/api/rtc/events', async ({ req, user, res }) => {
+  res.writeHead(200, { 'Content-Type': 'text/event-stream; charset=utf-8', 'Cache-Control': 'no-cache, no-transform', Connection: 'keep-alive', 'X-Accel-Buffering': 'no' });
+  res.write('retry: 3000\n\n');
+  if (!rtcClientes.has(user.id)) rtcClientes.set(user.id, new Set());
+  rtcClientes.get(user.id).add(res);
+  const latido = setInterval(() => { try { res.write(': ping\n\n'); } catch {} }, 20000);
+  req.on('close', () => { clearInterval(latido); const s = rtcClientes.get(user.id); if (s) { s.delete(res); if (!s.size) rtcClientes.delete(user.id); } });
+});
+route('POST', '/api/rtc/signal', async ({ user, body, res }) => {
+  const to = Number(body.to), type = String(body.type || '');
+  if (!['offer', 'answer', 'ice', 'hangup', 'reject', 'busy', 'ringing'].includes(type)) throw new HttpError(400, 'Señal no válida');
+  if (!to || to === user.id) throw new HttpError(400, 'Destino no válido');
+  if (type === 'offer') {
+    juegoLimit(user.id, 'llamadas', 10);
+    if (!(await sonContactos(user.id, to))) throw new HttpError(403, 'Solo puedes llamar a tus contactos (personas que sigues, que te siguen o con quienes conversaste)');
+  }
+  if (JSON.stringify(body.data || '').length > 20000) throw new HttpError(413, 'Señal demasiado grande');
+  const n = rtcEnviar(to, { type, callId: String(body.callId || '').slice(0, 40), video: !!body.video, data: body.data ?? null,
+    from: { id: user.id, username: user.username, name: user.name, avatar: user.avatar } });
+  if (!n && type === 'offer') throw new HttpError(409, 'Esta persona no está conectada a Ondas en este momento');
+  send(res, 200, { delivered: n });
+});
+route('GET', '/api/rtc/online', async ({ query, res }) => {
+  const ids = String(query.get('ids') || '').split(',').map(Number).filter(Boolean).slice(0, 100);
+  send(res, 200, { online: ids.filter(id => rtcClientes.has(id)) });
+});
+
+// ---------- Cuenta oficial ONDAS: noticias automáticas con IA ----------
+const BOT_USER = 'ondas';
+const BOT_INTERVALO = Math.max(5, Number(process.env.BOT_INTERVAL_MIN) || 20) * 60e3;
+const BOT_TEMAS = [
+  { k: 'manabi', q: 'Manabí', tags: '#Manabí #Ecuador', h: 48 },
+  { k: 'tecnologia', q: 'tecnología innovación', tags: '#Tecnología', h: 48 },
+  { k: 'portoviejo', q: 'Portoviejo', tags: '#Portoviejo #Manabí', h: 72 },
+  { k: 'anime', q: 'anime temporada estreno', tags: '#Anime', h: 72 },
+  { k: 'ecuador', q: 'Ecuador', tags: '#Ecuador', h: 24 },
+  { k: 'medicina', q: 'medicina avance científico salud', tags: '#Medicina #Salud', h: 72 },
+  { k: 'manta', q: 'Manta Manabí', tags: '#Manta #Manabí', h: 72 },
+  { k: 'biotecnologia', q: 'biotecnología', tags: '#Biotecnología #Ciencia', h: 96 },
+  { k: 'manga', q: 'manga', tags: '#Manga #Anime', h: 96 },
+  { k: 'manabi2', q: 'Manabí provincia', tags: '#Manabí', h: 72 },
+  { k: 'isekai', q: 'isekai anime', tags: '#Isekai #Anime', h: 168 },
+  { k: 'ia', q: 'inteligencia artificial', tags: '#IA #Tecnología', h: 48 },
+];
+const hashTexto = s => crypto.createHash('sha1').update(String(s).toLowerCase().replace(/[^a-z0-9áéíóúñ]+/gi, ' ').trim()).digest('hex');
+let botOcupado = false;
+async function cuentaBot() {
+  let u = await db.prepare('SELECT * FROM users WHERE username = ?').get(BOT_USER);
+  if (!u) {
+    const id = await createUser(BOT_USER, 'ONDAS Noticias', crypto.randomBytes(24).toString('hex'), {
+      bio: 'Cuenta oficial de Ondas 📰 Noticias de Manabí, Portoviejo y Ecuador, tecnología, ciencia, medicina y anime, redactadas automáticamente con IA a partir de medios verificables.',
+      location: 'Portoviejo, Manabí' });
+    await db.prepare('UPDATE users SET avatar = ? WHERE id = ?').run('/favicon.svg', id);
+    u = await db.prepare('SELECT * FROM users WHERE id = ?').get(id);
+  }
+  // Todos siguen a la cuenta oficial para ver sus noticias en "Siguiendo".
+  await db.prepare(`INSERT OR IGNORE INTO follows (follower_id, following_id, created_at) SELECT id, ?, ? FROM users WHERE id != ?`).run(u.id, now(), u.id);
+  return u;
+}
+async function botLeer(key) {
+  try { return (await db.prepare('SELECT value FROM app_config WHERE key = ?').get(key))?.value; } catch { return null; }
+}
+async function botGuardar(key, value) {
+  await db.prepare(`INSERT INTO app_config (key, value, updated_at) VALUES (?, ?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at`).run(key, String(value), now());
+}
+async function redactarNoticia(tema, n, claves) {
+  const prompt = `Redacta una publicación para la cuenta oficial de noticias de la red social ONDAS (Ecuador).
+Noticia: "${n.title}"
+Medio: ${n.source}. Fecha: ${n.date ? new Date(n.date).toLocaleString('es-EC', { timeZone: 'America/Guayaquil', dateStyle: 'medium', timeStyle: 'short' }) : 'reciente'}.
+Tema de la sección: ${tema.k}.
+Reglas:
+- Español neutro, tono informativo y cercano, en 2 a 4 frases (máximo 420 caracteres).
+- Empieza con un emoji relacionado y un titular breve en mayúsculas iniciales, seguido de dos puntos.
+- Usa SOLO la información del titular. No inventes cifras, nombres, citas, fechas ni detalles que no estén en él. Si das contexto, que sea general y seguro.
+- Sin opiniones políticas ni sensacionalismo. No incluyas enlaces ni hashtags (los agrego yo).
+Devuelve solo el texto de la publicación.`;
+  let err;
+  for (const key of claves) {
+    try {
+      const { text } = await gemini({ key, contents: [{ role: 'user', parts: [{ text: prompt }] }], max: 700, temperature: 0.6, timeout: 25000,
+        models: ['gemini-3.5-flash-lite', 'gemini-3.1-flash-lite', 'gemini-flash-latest'] });
+      return text.replace(/https?:\/\/\S+/g, '').replace(/^["“]|["”]$/g, '').trim().slice(0, 600);
+    } catch (e) { err = e; }
+  }
+  throw err || new Error('sin claves');
+}
+async function botPublicar({ forzar = false } = {}) {
+  if (botOcupado) return { ok: false, motivo: 'ocupado' };
+  botOcupado = true;
+  try {
+    if (!SECRETOS.BOT_GEMINI_KEYS) await sincronizarSecretos();
+    const claves = SECRETOS.BOT_GEMINI_KEYS.split(',').map(s => s.trim()).filter(Boolean);
+    if (!claves.length) return { ok: false, motivo: 'sin claves del bot' };
+    const ultimo = Number(await botLeer('BOT_LAST_RUN')) || 0;
+    if (!forzar && now() - ultimo < BOT_INTERVALO) return { ok: false, motivo: 'aún no toca', proximo_en_min: Math.ceil((BOT_INTERVALO - (now() - ultimo)) / 60e3) };
+    await botGuardar('BOT_LAST_RUN', now());
+    const bot = await cuentaBot();
+    let idx = Number(await botLeer('BOT_TOPIC_IDX')) || 0;
+    // Prueba hasta 4 temas seguidos hasta encontrar una noticia nueva y reciente.
+    for (let intento = 0; intento < 4; intento++, idx++) {
+      const tema = BOT_TEMAS[idx % BOT_TEMAS.length];
+      const items = await noticias(tema.q, 20);
+      for (const n of items) {
+        const edad = n.date ? now() - Date.parse(n.date) : 0;
+        if (n.date && (isNaN(edad) || edad > tema.h * 3600e3)) continue;
+        const hu = hashTexto(n.url), ht = hashTexto(n.title);
+        const visto = await db.prepare('SELECT 1 FROM news_posted WHERE hash IN (?, ?)').get(hu, ht);
+        if (visto) continue;
+        await db.prepare('INSERT OR IGNORE INTO news_posted (hash, topic, created_at) VALUES (?, ?, ?)').run(ht, tema.k, now());
+        await db.prepare('INSERT OR IGNORE INTO news_posted (hash, topic, created_at) VALUES (?, ?, ?)').run(hu, tema.k, now());
+        const texto = await redactarNoticia(tema, n, claves.sort(() => Math.random() - .5));
+        const contenido = `${texto}\n\n${tema.tags} #ONDASNoticias\n📰 Fuente: ${n.source}\n${n.url}`;
+        const r = await db.prepare('INSERT INTO posts (user_id, content, created_at) VALUES (?, ?, ?)').run(bot.id, contenido, now());
+        await db.prepare('UPDATE news_posted SET post_id = ? WHERE hash IN (?, ?)').run(r.lastInsertRowid, hu, ht);
+        await botGuardar('BOT_TOPIC_IDX', idx + 1);
+        console.log(`[ONDAS bot] publicado (${tema.k}): ${n.title.slice(0, 80)}`);
+        return { ok: true, tema: tema.k, titulo: n.title, post_id: r.lastInsertRowid };
+      }
+    }
+    await botGuardar('BOT_TOPIC_IDX', idx);
+    return { ok: false, motivo: 'no hay noticias nuevas en este momento' };
+  } catch (e) {
+    console.warn('[ONDAS bot] error:', e.message);
+    return { ok: false, motivo: e.message };
+  } finally { botOcupado = false; }
+}
+// Lo puede llamar un programador externo (GitHub Actions) cada 15 min: solo publica si ya pasó el intervalo.
+route('GET', '/api/bot/tick', async ({ res }) => send(res, 200, await botPublicar()), { auth: false });
+setInterval(() => botPublicar().catch(() => {}), 5 * 60e3); // mientras el servidor esté despierto
+
 // ---------- servidor ----------
 function serveStatic(req, res, pathname) {
   let base = PUBLIC_DIR, rel = pathname;
@@ -1169,6 +1322,7 @@ async function seed() {
     await seed();
     await sincronizarClavesJuego();
     await sincronizarSecretos();
+    await cuentaBot().catch(e => console.warn('No se pudo preparar la cuenta ONDAS:', e.message));
     await db.prepare('DELETE FROM sessions WHERE created_at < ?').run(now() - SESSION_DAYS * 86400e3);
   } catch (e) {
     console.error('\n❌ No se pudo conectar con la base de datos:', e.message);

@@ -302,7 +302,9 @@ function userRow(u, compact = false) {
     ${isMe ? '' : followBtn(u)}
   </div>`;
 }
-const followBtn = u => `<button class="btn btn-sm ${u.is_following ? '' : 'btn-dark'}" data-action="follow" data-user="${esc(u.username)}">${u.is_following ? 'Siguiendo' : 'Seguir'}</button>`;
+const verif = u => u && u.username === 'ondas' ? '<span class="verif" title="Cuenta oficial de Ondas">✔</span>' : '';
+const callBtns = (u, cls = 'btn') => u.username === 'ondas' ? '' : ['0', '1'].map(v => `<button class="${cls}" data-action="call" data-video="${v}" data-uid="${u.id}" data-user="${esc(u.username)}" data-name="${esc(u.name)}" data-avatar="${esc(u.avatar || '')}" title="${v === '1' ? 'Videollamada' : 'Llamada de voz'}" aria-label="${v === '1' ? 'Videollamada' : 'Llamada de voz'}">${v === '1' ? '🎥' : '📞'}</button>`).join('');
+const followBtn = u =>`<button class="btn btn-sm ${u.is_following ? '' : 'btn-dark'}" data-action="follow" data-user="${esc(u.username)}">${u.is_following ? 'Siguiendo' : 'Seguir'}</button>`;
 
 function setActiveNav() {
   const h = location.hash || '#/';
@@ -331,6 +333,7 @@ function stopTimers() { clearInterval(state.pollTimer); clearInterval(state.chat
 
 function startApp() {
   renderShell();
+  if (typeof Llamadas !== 'undefined') Llamadas.conectar();
   router();
   refreshCounts();
   clearInterval(state.pollTimer);
@@ -350,7 +353,7 @@ function postHtml(p, { detail = false } = {}) {
     </div>`;
   if (detail) return `<article class="post detail" data-post-id="${p.id}">
       <div class="row"><a href="#/u/${esc(a.username)}">${avatar(a, 50)}</a>
-        <div style="min-width:0"><a class="name" href="#/u/${esc(a.username)}">${esc(a.name)}</a><div class="handle small">@${esc(a.username)}</div></div>${menu}</div>
+        <div style="min-width:0"><a class="name" href="#/u/${esc(a.username)}">${esc(a.name)}</a> ${verif(a)}<div class="handle small">@${esc(a.username)}</div></div>${menu}</div>
       ${p.content ? `<div class="post-text">${formatText(p.content)}</div>` : ''}
       ${p.image ? `<img class="post-img" src="${esc(p.image)}" alt="" data-action="zoom" loading="lazy">` : ''}
       <div class="muted small" style="margin-top:12px">${fullDate(p.created_at)}</div>
@@ -359,7 +362,7 @@ function postHtml(p, { detail = false } = {}) {
   return `<article class="post" data-post-id="${p.id}" data-href="#/post/${p.id}">
     <a href="#/u/${esc(a.username)}" data-stop>${avatar(a, 46)}</a>
     <div class="post-body">
-      <div class="post-head"><a class="name ellipsis" href="#/u/${esc(a.username)}" data-stop>${esc(a.name)}</a>
+      <div class="post-head"><a class="name ellipsis" href="#/u/${esc(a.username)}" data-stop>${esc(a.name)}</a>${verif(a)}
         <span class="handle small ellipsis">@${esc(a.username)} · <span title="${fullDate(p.created_at)}">${timeAgo(p.created_at)}</span></span>${menu}</div>
       ${p.content ? `<div class="post-text">${formatText(p.content)}</div>` : ''}
       ${p.image ? `<img class="post-img" src="${esc(p.image)}" alt="" data-action="zoom" loading="lazy">` : ''}
@@ -587,8 +590,8 @@ views.profile = async (view, q, username) => {
       <div class="profile-info">
         <div class="profile-top">${avatar(u, 112)}
           <div class="row">${isMe ? `<button class="btn" data-action="edit-profile">Editar perfil</button>` :
-            `<a class="btn" href="#/messages/${esc(u.username)}" aria-label="Mensaje">${icon('mail', 'sm')}</a>${followBtn(u).replace('btn-sm ', '')}`}</div></div>
-        <div class="profile-name">${esc(u.name)}</div>
+            `${callBtns(u)}<a class="btn" href="#/messages/${esc(u.username)}" aria-label="Mensaje">${icon('mail', 'sm')}</a>${followBtn(u).replace('btn-sm ', '')}`}</div></div>
+        <div class="profile-name">${esc(u.name)} ${verif(u)}</div>
         <div class="handle">@${esc(u.username)} ${u.follows_you ? '<span class="pill">Te sigue</span>' : ''}</div>
         ${u.bio ? `<div class="post-text" style="margin-top:10px">${formatText(u.bio)}</div>` : ''}
         <div class="meta">
@@ -669,7 +672,8 @@ views.messages = async (view, q, username) => {
   try { ({ user: other } = await api('GET', `/api/users/${encodeURIComponent(username)}`)); }
   catch { chat.innerHTML = emptyState('user', 'Usuario no encontrado'); return; }
   chat.innerHTML = `<div class="dm-chat-head"><a class="icon-btn dm-back" href="#/messages" aria-label="Volver">${icon('back')}</a>
-      <a class="row" href="#/u/${esc(other.username)}">${avatar(other, 40)}<div><div class="name">${esc(other.name)}</div><div class="handle small">@${esc(other.username)}</div></div></a></div>
+      <a class="row" href="#/u/${esc(other.username)}">${avatar(other, 40)}<div><div class="name">${esc(other.name)} ${verif(other)}</div><div class="handle small">@${esc(other.username)}</div></div></a>
+      <span class="spacer"></span>${callBtns(other, 'icon-btn call-btn')}</div>
     <div class="dm-msgs" id="msgs"></div>
     <form class="dm-form" id="dm-form"><input class="input" name="content" placeholder="Escribe un mensaje…" autocomplete="off" maxlength="1000">
       <button class="btn btn-primary" type="submit" aria-label="Enviar">${icon('send', 'sm')}</button></form>`;
@@ -849,7 +853,8 @@ document.addEventListener('click', async e => {
     try {
       switch (a) {
         case 'compose': return openComposeModal();
-        case 'logout': await api('POST', '/api/logout'); state.me = null; location.hash = ''; return renderAuth();
+        case 'logout': if (typeof Llamadas !== 'undefined') Llamadas.desconectar(); await api('POST', '/api/logout'); state.me = null; location.hash = ''; return renderAuth();
+        case 'call': return Llamadas.iniciar({ id: Number(act.dataset.uid), username: act.dataset.user, name: act.dataset.name, avatar: act.dataset.avatar || null }, act.dataset.video === '1');
         case 'back': return history.length > 1 ? history.back() : (location.hash = '#/');
         case 'open': location.hash = `#/post/${id}?c`; return;
         case 'like': {

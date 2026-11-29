@@ -1,0 +1,162 @@
+'use strict';
+/* Ondas — llamadas de voz y videollamadas entre contactos con WebRTC.
+   La señalización (ofertas, respuestas, candidatos ICE) viaja por /api/rtc/*; el audio y el video van directo entre navegadores. */
+
+const Llamadas = {
+  es: null, pc: null, local: null, remoto: null, llamada: null, timbre: null, colaIce: [], timerUI: 0, timerSinRespuesta: 0,
+  ICE: [{ urls: ['stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:19302', 'stun:stun.cloudflare.com:3478'] }],
+
+  conectar() {
+    if (this.es || !state.me) return;
+    this.es = new EventSource('/api/rtc/events');
+    this.es.onmessage = e => { try { this.alRecibir(JSON.parse(e.data)); } catch {} };
+    this.es.onerror = () => { if (!state.me) this.desconectar(); };
+  },
+  desconectar() { this.es?.close(); this.es = null; this.colgar(false); },
+  señal(to, type, data, extra = {}) {
+    return api('POST', '/api/rtc/signal', { to, type, data, callId: this.llamada?.id, video: this.llamada?.video, ...extra });
+  },
+
+  // ---------- iniciar ----------
+  async iniciar(usuario, video) {
+    if (this.llamada) return toast('Ya estás en una llamada', 'error');
+    if (!navigator.mediaDevices?.getUserMedia || !window.RTCPeerConnection) return toast('Tu navegador no permite llamadas', 'error');
+    this.llamada = { id: Math.random().toString(36).slice(2, 12), con: usuario, video, saliente: true, estado: 'llamando', inicio: 0 };
+    this.pintar();
+    try { this.local = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true }, video: video ? { width: { ideal: 1280 }, height: { ideal: 720 }, facingMode: 'user' } : false }); }
+    catch { toast(video ? 'Necesitamos permiso para usar tu cámara y micrófono' : 'Necesitamos permiso para usar tu micrófono', 'error'); return this.terminar(); }
+    this.crearPC();
+    this.local.getTracks().forEach(t => this.pc.addTrack(t, this.local));
+    this.pintar();
+    const oferta = await this.pc.createOffer();
+    await this.pc.setLocalDescription(oferta);
+    try { await this.señal(usuario.id, 'offer', oferta); }
+    catch (e) { toast(e.message, 'error'); return this.terminar(); }
+    this.sonar('salida');
+    this.timerSinRespuesta = setTimeout(() => { if (this.llamada?.estado === 'llamando') { toast(`${usuario.name} no contestó`); this.perdida(); this.colgar(true); } }, 40000);
+  },
+
+  crearPC() {
+    this.pc = new RTCPeerConnection({ iceServers: this.ICE });
+    this.remoto = new MediaStream();
+    this.pc.ontrack = e => { e.streams[0].getTracks().forEach(t => this.remoto.addTrack(t)); this.pintar(); };
+    this.pc.onicecandidate = e => { if (e.candidate && this.llamada) this.señal(this.llamada.con.id, 'ice', e.candidate).catch(() => {}); };
+    this.pc.onconnectionstatechange = () => {
+      const s = this.pc?.connectionState;
+      if (s === 'connected' && this.llamada) { this.llamada.estado = 'en curso'; this.llamada.inicio ||= Date.now(); this.callarTimbre(); this.pintar(); }
+      if (s === 'failed') { toast('No se pudo conectar la llamada (red bloqueada)', 'error'); this.colgar(true); }
+      if (s === 'disconnected' && this.llamada) { this.llamada.estado = 'reconectando…'; this.pintar(); }
+    };
+  },
+
+  // ---------- señales recibidas ----------
+  async alRecibir(ev) {
+    const { type, from } = ev;
+    if (type === 'offer') {
+      if (this.llamada) { api('POST', '/api/rtc/signal', { to: from.id, type: 'busy', callId: ev.callId }).catch(() => {}); return; }
+      this.llamada = { id: ev.callId, con: from, video: ev.video, saliente: false, estado: 'entrante', oferta: ev.data, inicio: 0 };
+      this.pintar(); this.sonar('entrada');
+      if (document.hidden && 'Notification' in window && Notification.permission === 'granted') new Notification(`${from.name} te está ${ev.video ? 'videollamando' : 'llamando'}`, { icon: '/favicon.svg' });
+      this.señal(from.id, 'ringing').catch(() => {});
+      return;
+    }
+    if (!this.llamada || ev.callId !== this.llamada.id) return;
+    if (type === 'ringing') { this.llamada.estado = 'sonando'; this.pintar(); }
+    if (type === 'answer') { await this.pc.setRemoteDescription(ev.data); this.vaciarIce(); this.llamada.estado = 'conectando…'; clearTimeout(this.timerSinRespuesta); this.callarTimbre(); this.pintar(); }
+    if (type === 'ice') { if (this.pc?.remoteDescription) this.pc.addIceCandidate(ev.data).catch(() => {}); else this.colaIce.push(ev.data); }
+    if (type === 'reject') { toast(`${this.llamada.con.name} rechazó la llamada`); this.perdida(); this.colgar(false); }
+    if (type === 'busy') { toast(`${this.llamada.con.name} está en otra llamada`); this.colgar(false); }
+    if (type === 'hangup') { if (this.llamada.estado === 'entrante') toast(`Llamada perdida de ${this.llamada.con.name}`); else toast('La llamada terminó'); this.colgar(false); }
+  },
+  vaciarIce() { this.colaIce.forEach(c => this.pc.addIceCandidate(c).catch(() => {})); this.colaIce = []; },
+
+  async contestar(conVideo) {
+    const L = this.llamada; if (!L) return;
+    this.callarTimbre();
+    try { this.local = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true }, video: conVideo ? { width: { ideal: 1280 }, height: { ideal: 720 }, facingMode: 'user' } : false }); }
+    catch { toast('Necesitamos permiso para usar tu micrófono' + (conVideo ? ' y cámara' : ''), 'error'); return this.rechazar(); }
+    L.video = conVideo; L.estado = 'conectando…';
+    this.crearPC();
+    this.local.getTracks().forEach(t => this.pc.addTrack(t, this.local));
+    await this.pc.setRemoteDescription(L.oferta);
+    this.vaciarIce();
+    const resp = await this.pc.createAnswer();
+    await this.pc.setLocalDescription(resp);
+    await this.señal(L.con.id, 'answer', resp).catch(() => {});
+    this.pintar();
+  },
+  rechazar() { if (this.llamada) this.señal(this.llamada.con.id, 'reject').catch(() => {}); this.terminar(); },
+  colgar(avisar = true) { if (this.llamada && avisar) this.señal(this.llamada.con.id, 'hangup').catch(() => {}); this.terminar(); },
+  perdida() {
+    const L = this.llamada; if (!L?.saliente || L.inicio) return;
+    api('POST', `/api/messages/${encodeURIComponent(L.con.username)}`, { content: `📞 ${L.video ? 'Videollamada' : 'Llamada'} perdida` }).catch(() => {});
+  },
+  terminar() {
+    clearTimeout(this.timerSinRespuesta); clearInterval(this.timerUI); this.callarTimbre();
+    this.local?.getTracks().forEach(t => t.stop());
+    try { this.pc?.close(); } catch {}
+    this.pc = null; this.local = null; this.remoto = null; this.colaIce = []; this.llamada = null;
+    $('#llamada')?.remove();
+  },
+
+  // ---------- controles ----------
+  silenciar() { const t = this.local?.getAudioTracks()[0]; if (!t) return; t.enabled = !t.enabled; this.pintar(); },
+  camara() { const t = this.local?.getVideoTracks()[0]; if (!t) return toast('Esta es una llamada de voz'); t.enabled = !t.enabled; this.pintar(); },
+
+  // ---------- tonos con Web Audio ----------
+  sonar(tipo) {
+    this.callarTimbre();
+    try {
+      const ctx = new (window.AudioContext || window.webkitAudioContext)();
+      const pitido = (f, t0, d) => { const o = ctx.createOscillator(), g = ctx.createGain(); o.frequency.value = f; o.connect(g); g.connect(ctx.destination);
+        g.gain.setValueAtTime(0, ctx.currentTime + t0); g.gain.linearRampToValueAtTime(.15, ctx.currentTime + t0 + .02); g.gain.linearRampToValueAtTime(0, ctx.currentTime + t0 + d); o.start(ctx.currentTime + t0); o.stop(ctx.currentTime + t0 + d + .05); };
+      const ciclo = () => tipo === 'entrada' ? (pitido(880, 0, .25), pitido(660, .3, .25), pitido(880, .6, .25)) : pitido(440, 0, .9);
+      ciclo(); const id = setInterval(ciclo, tipo === 'entrada' ? 1800 : 3000);
+      this.timbre = { ctx, id };
+    } catch {}
+  },
+  callarTimbre() { if (this.timbre) { clearInterval(this.timbre.id); this.timbre.ctx.close().catch(() => {}); this.timbre = null; } },
+
+  // ---------- interfaz ----------
+  pintar() {
+    const L = this.llamada; if (!L) return;
+    let el = $('#llamada');
+    if (!el) {
+      el = document.createElement('div'); el.id = 'llamada';
+      document.body.append(el);
+      el.addEventListener('click', e => {
+        const b = e.target.closest('[data-ll]'); if (!b) return;
+        ({ voz: () => this.contestar(false), video: () => this.contestar(true), rechazar: () => this.rechazar(), colgar: () => this.colgar(true),
+           mic: () => this.silenciar(), cam: () => this.camara(), min: () => el.classList.toggle('mini') })[b.dataset.ll]();
+      });
+    }
+    const u = L.con, mic = this.local?.getAudioTracks()[0], cam = this.local?.getVideoTracks()[0];
+    const remotoVideo = L.video && this.remoto?.getVideoTracks().length;
+    const entrante = L.estado === 'entrante';
+    el.className = (el.classList.contains('mini') ? 'mini ' : '') + (remotoVideo ? 'con-video' : '');
+    el.innerHTML = `
+      <video class="ll-remoto" autoplay playsinline ${remotoVideo ? '' : 'hidden'}></video>
+      <audio class="ll-audio" autoplay></audio>
+      <div class="ll-centro" ${remotoVideo ? 'hidden' : ''}>${avatar(u, 120)}<h2>${esc(u.name)}</h2>
+        <div class="ll-estado">${entrante ? (L.video ? '🎥 Videollamada entrante…' : '📞 Llamada entrante…') : esc(L.estado === 'en curso' ? '' : L.estado.charAt(0).toUpperCase() + L.estado.slice(1))}<span class="ll-tiempo"></span></div></div>
+      ${cam ? `<video class="ll-local" autoplay playsinline muted ${cam.enabled ? '' : 'hidden'}></video>` : ''}
+      <div class="ll-barra">${entrante ? `
+        <button class="ll-btn rojo" data-ll="rechazar" title="Rechazar">${icon('x')}</button>
+        <button class="ll-btn verde" data-ll="voz" title="Contestar con voz">📞</button>
+        ${L.video ? `<button class="ll-btn verde" data-ll="video" title="Contestar con video">🎥</button>` : ''}` : `
+        <button class="ll-btn ${mic && !mic.enabled ? 'off' : ''}" data-ll="mic" title="Micrófono">${mic && !mic.enabled ? '🔇' : '🎙️'}</button>
+        ${L.video ? `<button class="ll-btn ${cam && !cam.enabled ? 'off' : ''}" data-ll="cam" title="Cámara">${cam && !cam.enabled ? '🚫' : '📷'}</button>` : ''}
+        <button class="ll-btn rojo" data-ll="colgar" title="Colgar">📵</button>
+        <button class="ll-btn" data-ll="min" title="Minimizar">${icon('expand', 'sm')}</button>`}</div>`;
+    const rv = $('.ll-remoto', el), au = $('.ll-audio', el), lv = $('.ll-local', el);
+    if (this.remoto) { if (rv) rv.srcObject = this.remoto; au.srcObject = this.remoto; }
+    if (lv && this.local) lv.srcObject = this.local;
+    clearInterval(this.timerUI);
+    if (L.inicio) {
+      const tick = () => { const s = Math.floor((Date.now() - L.inicio) / 1000), t = $('.ll-tiempo', el); if (t) t.textContent = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
+      tick(); this.timerUI = setInterval(tick, 1000);
+    }
+  },
+};
+
+window.addEventListener('beforeunload', () => { if (Llamadas.llamada) Llamadas.colgar(true); });
