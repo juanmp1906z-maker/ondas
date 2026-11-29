@@ -237,6 +237,7 @@ views.estudio = async (view, q, parts) => {
   if (rid !== state.renderId) return;
   const [sub, arg] = parts;
   if (sub === 'biblioteca') return renderBiblioteca(view, temas);
+  if (sub === 'anatomia') return renderAnatomia(view);
   if (!S.profile || sub === 'perfil') return renderOnboarding(view, !!S.profile);
   if (sub === 'plan') return renderPlan(view, temas);
   if (sub === 'm' && MATERIAS[arg]) return renderMateria(view, temas, arg);
@@ -340,6 +341,12 @@ function renderDashboard(view, temas) {
         ${barra(ts.length ? (ok / ts.length) * 100 : 0, M.color)}
         <div class="small muted">${ok}/${ts.length} temas${media !== null ? ` · promedio ${media}%` : ''}</div></a>`;
     }).join('')}</div>
+    <a class="card card-pad sim-card ana-promo" href="#/estudio/anatomia" style="margin-top:14px">
+      <div class="ana-promo-ico">🫀</div>
+      <div><h3 class="section-title" style="margin:0 0 4px">Atlas 3D del cuerpo humano</h3>
+        <div class="muted small">Explora en 3D huesos, órganos, vasos y nervios: toca cada parte para ver su función, sus partes y lo que más preguntan en el examen.</div></div>
+      <span class="btn btn-primary">Explorar</span>
+    </a>
     <div class="card card-pad sim-card" style="margin-top:14px">
       <div><h3 class="section-title" style="margin:0 0 4px">📋 Preguntas de exámenes oficiales</h3>
         <div class="muted small">${(window.ESTUDIO_OFICIALES || []).length} preguntas publicadas por las instituciones: los ejemplos oficiales del instructivo de la ULEAM y un examen de admisión de Biología de la ESPOL.</div></div>
@@ -392,7 +399,8 @@ function renderMateria(view, temas, m) {
   const M = MATERIAS[m], ts = temasDe(temas, m);
   view.innerHTML = `${headEstudio(`${M.emoji} ${M.nombre}`)}
     <div class="card card-pad"><div class="muted">${M.refuerzo ? 'Matemática no es materia del examen para Medicina, pero refuerza el razonamiento numérico y los cálculos de Química.' :
-      `En el examen: <b>${M.preguntas} preguntas</b> de ${M.pts} puntos (${M.preguntas * M.pts} pts en total).`}</div></div>
+      `En el examen: <b>${M.preguntas} preguntas</b> de ${M.pts} puntos (${M.preguntas * M.pts} pts en total).`}</div>
+      ${m === 'bio' ? '<a class="btn btn-sm" href="#/estudio/anatomia" style="margin-top:10px">🫀 Abrir el atlas 3D del cuerpo humano</a>' : ''}</div>
     <div class="card" style="margin-top:14px">${ts.map((t, i) => {
       const pr = S.progress.get(t.id) || {};
       return `<a class="topic-row" href="#/estudio/t/${t.id}">
@@ -442,6 +450,18 @@ function renderTema(view, temas, id, q) {
     api('POST', '/api/study/progress', { topic_id: t.id, level: nivel }).then(() => {
       S.progress.set(t.id, { ...pr, level_read: nivel });
     }).catch(() => {});
+  }
+}
+
+// ---------- atlas 3D de anatomía ----------
+async function renderAnatomia(view) {
+  view.innerHTML = `${headEstudio('🫀 Atlas 3D del cuerpo humano')}<div id="ana-root"><div class="card card-pad muted">Cargando el modelo 3D…</div></div>`;
+  try {
+    const { montar } = await import('/anatomia/visor.js?v=1');
+    const root = $('#ana-root', view); if (!root) return;
+    window.__anatomia = montar(root);
+  } catch (e) {
+    $('#ana-root', view).innerHTML = `<div class="card">${emptyState('x', 'No se pudo cargar el atlas 3D', esc(e.message) + ' — tu navegador necesita WebGL.')}</div>`;
   }
 }
 

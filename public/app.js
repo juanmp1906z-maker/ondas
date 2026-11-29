@@ -89,7 +89,10 @@ function avatar(u, size = 44) {
 function formatText(text) {
   let s = esc(text);
   s = s.replace(/`([^`\n]+)`/g, '<code>$1</code>');
-  s = s.replace(/(https?:\/\/[^\s<]+[^\s<.,;:!?)])/g, '<a href="$1" target="_blank" rel="noopener noreferrer" data-stop>$1</a>');
+  s = s.replace(/(https?:\/\/[^\s<]+[^\s<.,;:!?)])/g, (m, url) => {
+    const texto = /news\.google\.com/.test(url) ? '🔗 Leer la noticia completa' : url.length > 48 ? url.replace(/^https?:\/\/(www\.)?/, '').slice(0, 40) + '…' : url;
+    return `<a href="${url}" target="_blank" rel="noopener noreferrer" data-stop>${texto}</a>`;
+  });
   s = s.replace(/(^|[^\w&])#([\p{L}\p{N}_]+)/gu, (m, pre, tag) => `${pre}<a href="#/explore?tag=${encodeURIComponent(tag)}" data-stop>#${tag}</a>`);
   s = s.replace(/(^|[^\w])@([a-zA-Z0-9_]{3,20})/g, (m, pre, u) => `${pre}<a href="#/u/${u.toLowerCase()}" data-stop>@${u}</a>`);
   return s;
