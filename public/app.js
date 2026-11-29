@@ -728,7 +728,7 @@ views.settings = async view => {
 
 // ---------- juegos ----------
 const JUEGOS = [
-  { id: 'alba', titulo: 'Fragmentos del Alba', autor: 'juan', src: '/juegos/alba/index.html', emoji: '🌅',
+  { id: 'alba', titulo: 'Fragmentos del Alba', src: '/juegos/alba/index.html', emoji: '🌅', logo: '/juegos/alba/logo.svg',
     desc: 'Aventura de rol pixelada con personajes que conversan contigo gracias a la inteligencia artificial.' },
 ];
 views.juegos = async (view, q, id) => {
@@ -736,9 +736,13 @@ views.juegos = async (view, q, id) => {
   if (!j) {
     view.innerHTML = `<div class="page-head"><h1>Juegos</h1></div>
       <div class="games-grid">${JUEGOS.map(g => `<a class="card game-card" href="#/juegos/${g.id}">
-        <div class="game-cover">${g.emoji}</div>
+        <div class="game-cover" ${g.logo ? `data-logo="${esc(g.logo)}"` : ''}>${g.emoji}</div>
         <div class="card-pad"><div class="name">${esc(g.titulo)}</div><div class="muted small" style="margin-top:4px">${esc(g.desc)}</div>
           <span class="btn btn-primary btn-sm" style="margin-top:12px">${icon('game', 'sm')} Jugar</span></div></a>`).join('')}</div>`;
+    // El logo se inserta en línea para que use las fuentes del juego (en <img> no cargarían).
+    $$('[data-logo]', view).forEach(async el => {
+      try { const svg = await fetch(el.dataset.logo).then(r => r.ok ? r.text() : Promise.reject()); if (svg.trim().startsWith('<svg')) { el.innerHTML = svg; el.classList.add('has-logo'); } } catch {}
+    });
     return;
   }
   view.innerHTML = `<div class="page-head"><a class="icon-btn" href="#/juegos" aria-label="Volver">${icon('back')}</a><h1 class="ellipsis">${esc(j.titulo)}</h1><span class="spacer"></span>

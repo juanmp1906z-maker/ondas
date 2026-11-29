@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <defs>
+    <radialGradient id="i-sol" cx="32" cy="42" r="26" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#fff3d6"/><stop offset=".5" stop-color="#f2b868"/><stop offset="1" stop-color="#e39a9a"/>
+    </radialGradient>
+  </defs>
+  <rect width="64" height="64" rx="14" fill="#0d1020"/>
+  <g fill="url(#i-sol)" stroke="#0d1020" stroke-width="1.5" stroke-linejoin="round">
+    <path transform="translate(-2 -1)" d="M32 44 L8 44 A24 24 0 0 1 17.9 24.6 Z"/>
+    <path transform="translate(0 -3)" d="M32 44 L17.9 24.6 A24 24 0 0 1 46.1 24.6 Z"/>
+    <path transform="translate(2 -1)" d="M32 44 L46.1 24.6 A24 24 0 0 1 56 44 Z"/>
+  </g>
+  <g fill="#0d1020" transform="translate(36 31)">
+    <rect x="2" y="0" width="2" height="2"/><rect x="8" y="0" width="2" height="2"/>
+    <rect x="2" y="2" width="8" height="4"/><rect x="0" y="6" width="12" height="7"/>
+    <rect x="12" y="4" width="2" height="7"/>
+  </g>
+  <rect x="6" y="44" width="52" height="2" fill="#f2b868"/>
+  <rect x="20" y="49" width="24" height="2" fill="#f2b868" opacity=".6"/>
+  <rect x="26" y="54" width="12" height="2" fill="#f2b868" opacity=".35"/>
+</svg>

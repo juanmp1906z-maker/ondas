@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Fragmentos del Alba</title>
+<link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@1,500&family=Pixelify+Sans:wght@400;600&display=swap" rel="stylesheet">
@@ -25,6 +26,8 @@ button{font:inherit;color:inherit}
 /* Título */
 #title{position:absolute;inset:0;display:flex;flex-direction:column;align-items:flex-start;justify-content:center;padding:0 7cqw;background:linear-gradient(90deg,rgba(8,10,26,.94) 0%,rgba(8,10,26,.66) 52%,rgba(8,10,26,0) 100%);z-index:20}
 #title h1{font-family:var(--font-title);font-style:italic;font-weight:500;font-size:8.6cqw;line-height:.92;margin:0 0 1.2cqw;text-shadow:0 .4cqw 2cqw rgba(0,0,0,.6)}
+#title h1.logo{width:min(50cqw,620px);font-size:inherit;line-height:0;margin:0 0 1.4cqw -1cqw;text-shadow:none}
+#title h1.logo svg{width:100%;height:auto;display:block;overflow:visible}
 #title .sub{font-size:max(1.8cqw,11px);color:var(--amber);margin:0 0 2.4cqw;max-width:42cqw;line-height:1.5}
 #title .row{display:flex;gap:1.2cqw;align-items:stretch}
 #nm,#au,#ap{font:inherit;font-size:max(2cqw,16px);background:rgba(243,231,208,.1);color:var(--paper);border:.25cqw solid var(--paper);padding:.8cqw 1.2cqw;width:24cqw;outline:0;-webkit-user-select:text;user-select:text}
@@ -569,7 +572,131 @@ h5{color:#8fd0d4;border-bottom:.12cqw solid #38424f;padding-bottom:.2cqw}
   </div></div>
 
   <div id="title">
-    <h1>Fragmentos<br>del Alba</h1>
+    <h1 class="logo" aria-label="Fragmentos del Alba"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 330" role="img" aria-label="Fragmentos del Alba">
+  <title>Fragmentos del Alba</title>
+  <defs>
+    <radialGradient id="fa-sol" cx="150" cy="175" r="110" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#fff3d6"/>
+      <stop offset=".45" stop-color="#f2b868"/>
+      <stop offset="1" stop-color="#e39a9a"/>
+    </radialGradient>
+    <radialGradient id="fa-halo" cx="150" cy="175" r="148" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#f2b868" stop-opacity=".55"/>
+      <stop offset=".55" stop-color="#e39a9a" stop-opacity=".18"/>
+      <stop offset="1" stop-color="#e39a9a" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="fa-horizonte" x1="0" x2="1">
+      <stop offset="0" stop-color="#f2b868" stop-opacity="0"/>
+      <stop offset=".12" stop-color="#f2b868"/>
+      <stop offset=".55" stop-color="#f3e7d0" stop-opacity=".7"/>
+      <stop offset="1" stop-color="#5fc2c0" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="fa-letras" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#fffaf0"/>
+      <stop offset=".7" stop-color="#f3e7d0"/>
+      <stop offset="1" stop-color="#f2c98f"/>
+    </linearGradient>
+    <clipPath id="fa-cielo"><rect x="0" y="0" width="600" height="175"/></clipPath>
+    <filter id="fa-sombra" x="-10%" y="-20%" width="120%" height="160%">
+      <feDropShadow dx="0" dy="3" stdDeviation="4" flood-color="#05060f" flood-opacity=".75"/>
+    </filter>
+    <filter id="fa-brillo" x="-50%" y="-50%" width="200%" height="200%">
+      <feGaussianBlur stdDeviation="3"/>
+    </filter>
+  </defs>
+  <style>
+    .fa-esquirla { animation: fa-flotar 6s ease-in-out infinite; transform-box: fill-box; transform-origin: center; }
+    .fa-esquirla.e2 { animation-delay: -2s; animation-duration: 7s; }
+    .fa-esquirla.e3 { animation-delay: -4s; animation-duration: 8s; }
+    .fa-halo { animation: fa-latir 5s ease-in-out infinite; transform-origin: 150px 175px; }
+    .fa-destello { animation: fa-parpadeo 3.2s ease-in-out infinite; }
+    .fa-destello.d2 { animation-delay: -1.6s; }
+    @keyframes fa-flotar { 0%, 100% { transform: translate(0, 0) rotate(0deg); } 50% { transform: translate(3px, -7px) rotate(12deg); } }
+    @keyframes fa-latir { 0%, 100% { opacity: .85; transform: scale(1); } 50% { opacity: 1; transform: scale(1.06); } }
+    @keyframes fa-parpadeo { 0%, 100% { opacity: .25; } 50% { opacity: 1; } }
+    @media (prefers-reduced-motion: reduce) { .fa-esquirla, .fa-halo, .fa-destello { animation: none; } }
+  </style>
+
+  <!-- Halo del amanecer -->
+  <circle class="fa-halo" cx="150" cy="175" r="148" fill="url(#fa-halo)" clip-path="url(#fa-cielo)"/>
+
+  <!-- Rayos -->
+  <g clip-path="url(#fa-cielo)" stroke="#f2b868" stroke-linecap="round" opacity=".45">
+    <path d="M150 175 L-5 125" stroke-width="2"/>
+    <path d="M150 175 L22 48" stroke-width="1.5"/>
+    <path d="M150 175 L98 2" stroke-width="2"/>
+    <path d="M150 175 L205 2" stroke-width="1.5"/>
+    <path d="M150 175 L282 40" stroke-width="2"/>
+    <path d="M150 175 L318 122" stroke-width="1.5"/>
+  </g>
+
+  <!-- Luna de Eluna, la diosa -->
+  <g transform="translate(46 44)" opacity=".9">
+    <circle r="15" fill="#f3e7d0"/>
+    <circle cx="7" cy="-5" r="13" fill="#0d1020"/>
+  </g>
+  <g fill="#f3e7d0">
+    <path class="fa-destello" d="M88 30h4v-6h4v6h4v4h-4v6h-4v-6h-4z"/>
+    <path class="fa-destello d2" d="M250 18h3v-5h3v5h3v3h-3v5h-3v-5h-3z"/>
+    <rect class="fa-destello" x="20" y="96" width="3" height="3"/>
+  </g>
+
+  <!-- El sol, partido en fragmentos -->
+  <g filter="url(#fa-brillo)" opacity=".6">
+    <circle cx="150" cy="175" r="102" fill="#f2b868" clip-path="url(#fa-cielo)"/>
+  </g>
+  <g fill="url(#fa-sol)" stroke="#0d1020" stroke-width="3" stroke-linejoin="round">
+    <path transform="translate(-7 -2)" d="M150 175 L45 175 A105 105 0 0 1 65.05 113.26 Z"/>
+    <path transform="translate(-4 -6)" d="M150 175 L65.05 113.26 A105 105 0 0 1 117.55 75.14 Z"/>
+    <path transform="translate(0 -12)" d="M150 175 L117.55 75.14 A105 105 0 0 1 182.45 75.14 Z"/>
+    <path transform="translate(4 -6)" d="M150 175 L182.45 75.14 A105 105 0 0 1 234.95 113.26 Z"/>
+    <path transform="translate(7 -2)" d="M150 175 L234.95 113.26 A105 105 0 0 1 255 175 Z"/>
+  </g>
+  <!-- Núcleo de luz -->
+  <circle cx="150" cy="172" r="20" fill="#fff8e6" opacity=".85" filter="url(#fa-brillo)"/>
+
+  <!-- Esquirlas que se desprenden -->
+  <g stroke="#0d1020" stroke-width="2" stroke-linejoin="round">
+    <path class="fa-esquirla" d="M262 70 l14 -6 l-4 15 z" fill="#f2b868"/>
+    <path class="fa-esquirla e2" d="M292 46 l10 -2 l-2 11 z" fill="#e39a9a"/>
+    <path class="fa-esquirla e3" d="M316 76 l8 1 l-4 8 z" fill="#5fc2c0"/>
+    <path class="fa-esquirla e2" d="M60 66 l-10 -4 l3 11 z" fill="#f2b868"/>
+  </g>
+
+  <!-- El gato, en silueta pixelada frente al sol -->
+  <g fill="#0d1020" transform="translate(188 133) scale(1.3)">
+    <rect x="4" y="0" width="4" height="4"/><rect x="16" y="0" width="4" height="4"/>
+    <rect x="4" y="4" width="16" height="8"/>
+    <rect x="4" y="12" width="20" height="4"/>
+    <rect x="0" y="16" width="24" height="8"/>
+    <rect x="24" y="20" width="4" height="4"/>
+    <rect x="0" y="24" width="24" height="4"/>
+    <rect x="28" y="12" width="4" height="12"/>
+    <rect x="0" y="28" width="8" height="4"/><rect x="16" y="28" width="8" height="4"/>
+  </g>
+  <rect x="196" y="143" width="3" height="3" fill="#f2b868"/>
+
+  <!-- Horizonte y reflejo del alba en el agua -->
+  <rect x="8" y="174" width="584" height="3" fill="url(#fa-horizonte)"/>
+  <g fill="#f2b868">
+    <rect x="96" y="185" width="108" height="4" opacity=".75"/>
+    <rect x="112" y="195" width="76" height="4" opacity=".55"/>
+    <rect x="128" y="205" width="44" height="4" opacity=".35"/>
+    <rect x="142" y="215" width="16" height="4" opacity=".2"/>
+  </g>
+
+  <!-- Título -->
+  <g filter="url(#fa-sombra)">
+    <text x="22" y="270" font-family="'Cormorant Garamond', Georgia, 'Times New Roman', serif" font-style="italic" font-weight="500" font-size="104" letter-spacing="-1" fill="url(#fa-letras)">Fragmentos</text>
+    <g transform="translate(30 304)">
+      <path d="M0 -6 l6 -6 l6 6 l-6 6 z" fill="#5fc2c0"/>
+      <rect x="20" y="-7" width="54" height="2" fill="#f2b868" opacity=".8"/>
+      <text x="86" y="7" font-family="'Pixelify Sans', 'Courier New', monospace" font-weight="600" font-size="38" letter-spacing="7" fill="#f2b868">DEL ALBA</text>
+      <rect x="318" y="-7" width="54" height="2" fill="#f2b868" opacity=".8"/>
+      <path d="M384 -6 l6 -6 l6 6 l-6 6 z" fill="#5fc2c0"/>
+    </g>
+  </g>
+</svg></h1>
     <p class="sub">Moriste salvando a un gato. Ahora una diosa te mira con papeleo en las manos. Un mundo de gremios, slimes y ogros —¡online!— te espera.</p>
     <div class="row" id="tmode"><button class="btn" id="bLocal" type="button" disabled>Jugar local</button><button class="btn" id="bOnline" type="button" disabled>Jugar online</button></div>
     <div class="row" id="tlocal" style="display:none"><input id="nm" maxlength="14" placeholder="Tu nombre" autocomplete="off" spellcheck="false"><button class="btn" id="start" type="button">Entrar al mundo</button><button class="btn tb2" id="bBack1" type="button">‹ Volver</button></div>
