@@ -53,7 +53,10 @@ const LIBROS = {
 };
 const enlaceLibro = (id, pdf) => { const L = LIBROS[id]; return L ? L.url + (pdf && !L.web ? `#page=${pdf}` : '') : '#'; };
 
-const ESTUDIO_FILES = ['razonamiento-verbal', 'razonamiento-numerico', 'biologia-1', 'biologia-2', 'quimica-1', 'quimica-2', 'matematica', 'ampliaciones', 'examenes'];
+const ESTUDIO_FILES = ['razonamiento-verbal', 'razonamiento-numerico', 'biologia-1', 'biologia-2', 'quimica-1', 'quimica-2', 'matematica', 'ampliaciones', 'examenes',
+  'banco-rv', 'banco-bio-1', 'banco-bio-2', 'banco-qui-1', 'banco-qui-2', 'banco-generadores'];
+const PREGUNTAS_POR_INTENTO = 15, BANCO_MINIMO = 60;
+const normP = p => String(p).toLowerCase().normalize('NFD').replace(/[^a-z0-9]/g, '');
 function aplicarAmpliaciones(temas) {
   const A = window.ESTUDIO_AMPLIACIONES || {};
   const oficiales = window.ESTUDIO_OFICIALES || [];
@@ -64,6 +67,13 @@ function aplicarAmpliaciones(temas) {
     if (a.muy) t.niveles.muy += '\n' + a.muy;
     if (a.quiz) t.quiz = t.quiz.concat(a.quiz);
     t.quiz = t.quiz.concat(oficiales.filter(q => q.tema === t.id));
+    // Banco ampliado: cada entrada es [pregunta, [correcta, distractor…], explicación]; las opciones se mezclan al mostrarlas.
+    const yaEsta = new Set(t.quiz.map(q => normP(q.p)));
+    for (const [p, o, e] of (window.ESTUDIO_BANCO || {})[t.id] || []) {
+      const k = normP(p);
+      if (!yaEsta.has(k)) { yaEsta.add(k); t.quiz.push({ p, o, r: 0, e }); }
+    }
+    t.generadores = (window.ESTUDIO_GENERADORES || {})[t.id] || [];
     t.lecturas = a.lecturas || [];
     t._ampliado = true;
   }
@@ -76,7 +86,7 @@ function loadEstudio() {
     window.ESTUDIO_TEMAS = window.ESTUDIO_TEMAS || [];
     estudioPromise = Promise.all(ESTUDIO_FILES.map(f => new Promise((resolve, reject) => {
       const s = document.createElement('script');
-      s.src = `/estudio/${f}.js?v=1`;
+      s.src = `/estudio/${f}.js?v=2`;
       s.onload = resolve;
       s.onerror = () => reject(new Error('No se pudo cargar el contenido: ' + f));
       document.head.append(s);
@@ -447,7 +457,7 @@ function renderTema(view, temas, id, q) {
     </div>
     <div class="card card-pad sim-card" style="margin-top:14px">
       <div><h3 class="section-title" style="margin:0 0 4px">📝 Cuestionario del tema</h3>
-        <div class="muted small">${t.quiz.length} preguntas de opción múltiple. Apruebas el tema con 70% o más.${pr.attempts ? ` Mejor nota: <b>${Math.round(pr.best_score)}%</b>.` : ''}</div></div>
+        <div class="muted small">Banco de ${t.generadores.length ? `${Math.max(t.quiz.length, BANCO_MINIMO)}+ preguntas (las numéricas cambian sus datos en cada intento)` : `${t.quiz.length} preguntas`}. Cada intento saca ${PREGUNTAS_POR_INTENTO} al azar, primero las que aún no has visto. Apruebas con 70% o más.${pr.attempts ? ` Mejor nota: <b>${Math.round(pr.best_score)}%</b>.` : ''}</div></div>
       <a class="btn btn-primary" href="#/estudio/quiz/${t.id}">${pr.attempts ? 'Repetir' : 'Empezar'}</a>
     </div>
     <div class="row tema-nav">${idx > 0 ? `<a class="btn btn-ghost" href="#/estudio/t/${ts[idx - 1].id}">← ${esc(ts[idx - 1].titulo)}</a>` : ''}<span class="spacer"></span>
@@ -522,6 +532,46 @@ function corregir(root, preguntas) {
   return { ok, res };
 }
 
+// Banco del tema: preguntas fijas + variantes recién generadas (datos al azar) en los temas numéricos.
+function bancoCompleto(t, porGenerador) {
+  const gens = t.generadores || [];
+  if (!gens.length) return t.quiz;
+  const banco = t.quiz.slice(), vistas = new Set(banco.map(q => normP(q.p)));
+  const meta = porGenerador ? banco.length + gens.length * porGenerador : Math.max(BANCO_MINIMO, banco.length + gens.length * 3);
+  for (let i = 0; banco.length < meta && i < meta * 8; i++) {
+    let q;
+    try { q = gens[i % gens.length](); } catch { continue; }
+    if (!q || q.o.length < 4 || new Set(q.o.map(String)).size !== q.o.length) continue;
+    const k = normP(q.p);
+    if (vistas.has(k)) continue;
+    vistas.add(k);
+    banco.push({ p: q.p, o: q.o.map(String), r: 0, e: q.e, _gen: true });
+  }
+  return banco;
+}
+// Preguntas de un intento: primero las fijas que el estudiante aún no ha visto en este tema (se recuerda en el navegador);
+// cuando se agotan, el ciclo vuelve a empezar por las vistas hace más tiempo. En temas numéricos, la mitad son variantes nuevas.
+function elegirPreguntas(t) {
+  const N = PREGUNTAS_POR_INTENTO, banco = bancoCompleto(t), clave = `quiz-vistas-${t.id}`;
+  const fijas = banco.filter(q => !q._gen), gen = shuffle(banco.filter(q => q._gen));
+  let vistas = [];
+  try { vistas = JSON.parse(localStorage.getItem(clave) || '[]'); } catch {}
+  const setV = new Set(vistas);
+  // Con generadores, las fijas rotan (≈ un tercio por intento, máximo la mitad) y el resto son variantes nuevas.
+  const nFijas = gen.length ? Math.min(Math.ceil(fijas.length / 3), Math.round(N / 2)) : Math.min(fijas.length, N);
+  let elegidas = shuffle(fijas.filter(q => !setV.has(normP(q.p)))).slice(0, nFijas);
+  if (elegidas.length < nFijas) {
+    const orden = new Map(vistas.map((k, i) => [k, i]));
+    const antiguas = fijas.filter(q => setV.has(normP(q.p))).sort((a, b) => orden.get(normP(a.p)) - orden.get(normP(b.p)));
+    elegidas = elegidas.concat(antiguas.slice(0, nFijas - elegidas.length));
+    vistas = [];
+  }
+  elegidas = elegidas.concat(gen.slice(0, N - elegidas.length));
+  const claves = [...new Set(vistas.concat(elegidas.filter(q => !q._gen).map(q => normP(q.p))))];
+  try { localStorage.setItem(clave, JSON.stringify(claves)); } catch {}
+  return shuffle(elegidas);
+}
+
 function renderQuiz(view, temas, id, filtroMateria) {
   let t = temas.find(x => x.id === id);
   if (id === 'oficiales') {
@@ -531,7 +581,7 @@ function renderQuiz(view, temas, id, filtroMateria) {
   }
   if (!t) { view.innerHTML = `<div class="card">${emptyState('x', 'Tema no encontrado')}</div>`; return; }
   const M = MATERIAS[t.materia];
-  const preguntas = shuffle(t.quiz).map(qq => prepararPregunta(qq, qq._m || t.materia));
+  const preguntas = (id === 'oficiales' ? shuffle(t.quiz) : elegirPreguntas(t)).map(qq => prepararPregunta(qq, qq._m || t.materia));
   const filtros = id === 'oficiales' ? `<div class="tabs" style="display:inline-flex;margin-bottom:12px;flex-wrap:wrap">${[['', 'Todas'], ['rv', '📖 Verbal'], ['rn', '🔢 Numérico'], ['bio', '🧬 Biología'], ['qui', '⚗️ Química']].map(([k, l]) =>
     `<a class="tab ${(filtroMateria || '') === k ? 'active' : ''}" href="#/estudio/oficiales${k ? '?m=' + k : ''}">${l}</a>`).join('')}</div>` : '';
   view.innerHTML = `${headEstudio(`📝 ${esc(t.titulo)}`, id === 'oficiales' ? '#/estudio' : `#/estudio/t/${t.id}`)}
@@ -566,7 +616,7 @@ function renderSimulacro(view, temas) {
   const secciones = [['rv', 10], ['rn', 10], ['bio', 30], ['qui', 30]];
   let preguntas = [];
   for (const [m, n] of secciones) {
-    const banco = temasDe(temas, m).flatMap(t => t.quiz);
+    const banco = temasDe(temas, m).flatMap(t => bancoCompleto(t, 2));
     preguntas = preguntas.concat(shuffle(banco).slice(0, n).map(qq => prepararPregunta(qq, m)));
   }
   view.innerHTML = `${headEstudio('⏱️ Simulacro completo')}
