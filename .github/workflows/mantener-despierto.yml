@@ -1,0 +1,22 @@
+# Visita la página cada 10 minutos para que Render (plan gratuito) no la duerma por inactividad.
+# Render duerme el servicio tras ~15 min sin visitas; GitHub puede retrasar los cron unos minutos,
+# por eso conviene sumar un monitor externo (UptimeRobot o cron-job.org) como respaldo.
+name: Mantener despierto
+
+on:
+  schedule:
+    - cron: '*/10 * * * *'
+  workflow_dispatch:
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Visitar /healthz
+        run: |
+          for i in 1 2 3; do
+            if curl -fsS --max-time 60 https://ondas-n23l.onrender.com/healthz; then echo; echo "Despierto"; exit 0; fi
+            sleep 20
+          done
+          echo "No respondió (puede estar arrancando)"; exit 0
