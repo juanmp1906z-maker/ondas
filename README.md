@@ -123,3 +123,15 @@ Código en `public/lab/` (módulos ES cargados bajo demanda):
   inhibición por producto y oxígeno (kLa); curva de estado estacionario del quimiostato y lavado.
 
 Librerías incluidas en `public/vendor/`: math.js 13.2 (Apache-2.0) y Chart.js 4.4 (MIT).
+
+### Electrónica, física y simulador físico (`#/lab/electronica`, `#/lab/fisica`, `#/lab/simulador`)
+
+- **Electrónica** (`public/lab/electronica/`): editor de circuitos con protoboard, cables y 40+ componentes visuales de
+  [@wokwi/elements](https://github.com/wokwi/wokwi-elements) (MIT) más componentes propios (protoboard, NodeMCU ESP8266,
+  batería, motor, condensador, diodo, transistor). `circuito.js` resuelve el circuito por análisis nodal (diodos/LED,
+  condensadores, transistores, PWM real por sub-pasos) y detecta cortocircuitos y LED quemados. `arduino.js` traduce el
+  sketch de Arduino a JavaScript y simula Arduino Uno/Nano/Mega, ESP32 y ESP8266 con sus librerías habituales (Servo, DHT,
+  LiquidCrystal_I2C, NeoPixel, SSD1306, Stepper, WiFi, HTTPClient con internet real), y emula un ATmega328P real con
+  [avr8js](https://github.com/wokwi/avr8js) (MIT) si se carga un `.hex`. 15 proyectos de ejemplo en `ejemplos.js`.
+- **Física** (`fisica.js`): 10 experimentos guiados con registro de datos y ajuste por mínimos cuadrados.
+- **Simulador físico** (`sandbox.js`): caja de arena 2D con [matter.js](https://brm.io/matter-js/) (MIT) y 10 escenas.

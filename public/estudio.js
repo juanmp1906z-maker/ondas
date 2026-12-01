@@ -463,6 +463,7 @@ function renderTema(view, temas, id, q) {
 async function renderAnatomia(view) {
   view.innerHTML = `${headEstudio('<img src="/anatomia/logo.svg" alt="" width="28" height="28" style="vertical-align:-6px;margin-right:8px;border-radius:8px">CORPUS · Atlas 3D')}<div id="ana-root"><div class="card card-pad muted">Cargando el modelo 3D…</div></div>`;
   try {
+    document.body.classList.add('ancho');
     const { montar } = await import('/anatomia/visor.js?v=2');
     const root = $('#ana-root', view); if (!root) return;
     window.__anatomia = montar(root);

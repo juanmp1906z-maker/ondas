@@ -308,6 +308,11 @@ label.field span { display: block; font-size: 13px; font-weight: 600; color: var
   .shell { grid-template-columns: 220px minmax(0, 620px); }
   .aside { display: none; }
 }
+/* Modo ancho: laboratorios y atlas usan todo el espacio (sin la columna derecha). */
+@media (min-width: 861px) {
+  body.ancho .shell { grid-template-columns: 230px minmax(0, 1fr); max-width: 1760px; }
+  body.ancho .aside { display: none; }
+}
 @media (max-width: 860px) {
   .shell { grid-template-columns: minmax(0, 1fr); padding: 0 16px; }
   .sidebar { display: none; }
@@ -740,3 +745,79 @@ select.input { appearance: auto; }
 .lab-fuentes { margin: 14px 2px 4px; line-height: 1.5; }
 .lab-fuentes a { color: inherit; text-decoration: underline; }
 #lab-cuerpo code { background: var(--surface-2); padding: 1px 5px; border-radius: 5px; font-size: 12.5px; }
+
+/* ---------- Laboratorio de electrónica ---------- */
+.el { display: grid; grid-template-columns: 200px minmax(0, 1fr) 360px; grid-template-rows: auto minmax(0, 1fr); grid-template-areas: "barra barra barra" "paleta lienzo panel"; gap: 10px; height: min(82vh, 860px); }
+.el .card + .card { margin-top: 0; }
+.el-barra { grid-area: barra; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 8px 10px; }
+.el-sel { width: auto; padding: 6px 8px; font-size: 13px; max-width: 220px; }
+.el-sep { width: 1px; height: 22px; background: var(--border); }
+.el-chk { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; cursor: pointer; }
+.el-chk input { accent-color: var(--accent); }
+.el-estado { font-size: 12.5px; color: var(--muted); margin-left: auto; max-width: 420px; }
+.el.simulando .el-estado { color: var(--accent); font-weight: 700; }
+.el-paleta { grid-area: paleta; padding: 8px; overflow: auto; }
+.el-paleta .input { padding: 7px 9px; font-size: 13px; margin-bottom: 6px; }
+.el-cat-t { font-size: 11px; font-weight: 800; text-transform: uppercase; letter-spacing: .07em; color: var(--muted); margin: 10px 4px 4px; }
+.el-item { display: block; width: 100%; text-align: left; background: none; border: 0; color: var(--text); font: inherit; font-size: 13px; padding: 6px 8px; border-radius: 8px; cursor: pointer; }
+.el-item:hover { background: var(--surface-2); color: var(--accent); }
+.el-lienzo { grid-area: lienzo; position: relative; overflow: hidden; border-radius: var(--radius); border: 1px solid var(--border); outline: none; cursor: grab;
+  background-color: #f6f7fb; background-image: radial-gradient(circle, #cfd3e0 1px, transparent 1.2px); background-size: 19.2px 19.2px; }
+.el-lienzo:active { cursor: grabbing; }
+.el-mundo { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
+.el-cables { position: absolute; left: 0; top: 0; width: 1px; height: 1px; overflow: visible; z-index: 3; pointer-events: none; }
+.el-cable { fill: none; stroke-width: 3; stroke-linejoin: round; stroke-linecap: round; pointer-events: stroke; cursor: pointer; }
+.el-cable-sombra { fill: none; stroke: rgba(0,0,0,.25); stroke-width: 5; stroke-linejoin: round; }
+.el-cable.sel { stroke-width: 4.5; filter: drop-shadow(0 0 3px #7a5cff); }
+.el-cable.nuevo { stroke-dasharray: 6 4; pointer-events: none; }
+.el-comp { position: absolute; z-index: 2; cursor: move; user-select: none; }
+.el-comp > * { display: block; }
+.el-comp.sel { outline: 2px dashed var(--accent); outline-offset: 4px; border-radius: 4px; }
+.el-comp:has(ondas-protoboard) { z-index: 1; }
+.el-pin { position: absolute; width: 9px; height: 9px; margin: -4.5px 0 0 -4.5px; border-radius: 50%; z-index: 4; cursor: crosshair; }
+.el-pin:hover { background: rgba(122, 92, 255, .55); box-shadow: 0 0 0 2px #fff, 0 0 0 4px #7a5cff; }
+.el-tip { position: absolute; z-index: 9; pointer-events: none; background: rgba(13,12,28,.9); color: #fff; font-size: 12px; font-weight: 700; padding: 4px 8px; border-radius: 7px; }
+.el-ayuda { position: absolute; left: 10px; bottom: 8px; right: 110px; font-size: 11.5px; color: #8a8fa3; pointer-events: none; }
+.el-zoom { position: absolute; right: 8px; bottom: 8px; display: flex; gap: 4px; z-index: 6; }
+.el-zoom button { width: 30px; height: 30px; border-radius: 8px; border: 1px solid var(--border); background: var(--surface); color: var(--text); font-weight: 800; cursor: pointer; }
+.el-panel { grid-area: panel; padding: 0; display: flex; flex-direction: column; min-height: 0; overflow: hidden; }
+.el-tabs { display: flex; border-bottom: 1px solid var(--border); }
+.el-tabs button { flex: 1; background: none; border: 0; padding: 10px 6px; font: inherit; font-size: 13px; font-weight: 700; color: var(--muted); cursor: pointer; border-bottom: 2px solid transparent; }
+.el-tabs button.on { color: var(--accent); border-bottom-color: var(--accent); }
+.el-p { flex: 1; min-height: 0; display: flex; flex-direction: column; padding: 8px; gap: 6px; overflow: auto; }
+.el-p[hidden] { display: none; }
+.el-placa { font-size: 13px; }
+.el-editor { position: relative; flex: 1; min-height: 240px; display: flex; border: 1px solid var(--border); border-radius: 10px; overflow: hidden; background: #1b1d2a; }
+.el-lineas { margin: 0; padding: 10px 6px; text-align: right; color: #5d6380; background: #15161f; font: 12.5px/1.5 ui-monospace, Consolas, monospace; overflow: hidden; user-select: none; min-width: 34px; }
+.el-editor textarea { flex: 1; border: 0; outline: none; resize: none; background: transparent; color: #e6e8f2; font: 12.5px/1.5 ui-monospace, Consolas, monospace; padding: 10px; white-space: pre; tab-size: 2; }
+.el-hex { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.el-serial-bar { display: flex; align-items: center; justify-content: space-between; }
+.el-serial { flex: 1; min-height: 160px; margin: 0; background: #0f1117; color: #8cf0a8; font: 12.5px/1.45 ui-monospace, Consolas, monospace; padding: 8px 10px; border-radius: 10px; overflow: auto; white-space: pre-wrap; }
+.el-plot { height: 200px; position: relative; }
+.el-props-t { font-weight: 800; font-size: 15px; color: var(--text); margin-bottom: 6px; }
+#el-props { color: var(--text); }
+#el-props p { margin: 6px 0; }
+.el-ctrl { display: grid; gap: 8px; margin: 10px 0; padding: 10px; border-radius: 10px; background: var(--surface-2); }
+.el-medidas div { font-size: 13px; padding: 3px 0; }
+.el-alerta { margin-top: 6px; padding: 8px 10px; border-radius: 10px; background: color-mix(in srgb, #e8456b 15%, transparent); }
+.el-colores { display: flex; gap: 6px; margin: 8px 0; }
+.el-colores button { width: 24px; height: 24px; border-radius: 50%; border: 2px solid var(--border); cursor: pointer; }
+@media (max-width: 1250px) { .el { grid-template-columns: 170px minmax(0, 1fr); grid-template-areas: "barra barra" "paleta lienzo" "panel panel"; height: auto; grid-template-rows: auto 62vh 480px; } }
+@media (max-width: 760px) { .el { grid-template-columns: 1fr; grid-template-areas: "barra" "lienzo" "paleta" "panel"; grid-template-rows: auto 60vh 220px 480px; } }
+/* ---------- Laboratorio de física ---------- */
+.fx-exps { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; }
+.fx-exps .chip.on { background: var(--accent); color: #fff; }
+.fx-grid { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); gap: 14px; align-items: start; }
+.fx-canvas { width: 100%; height: 380px; display: block; border-radius: 14px; background: var(--surface-2); border: 1px solid var(--border); }
+.fx-datos { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); gap: 12px; align-items: start; }
+@media (max-width: 900px) { .fx-grid, .fx-datos { grid-template-columns: 1fr; } .fx-canvas { height: 300px; } }
+/* ---------- Simulador de física ---------- */
+.sb-bar { display: flex; flex-wrap: wrap; gap: 4px; background: var(--surface-2); padding: 4px; border-radius: 12px; }
+.sb-h { border: 0; background: none; color: var(--text); font: inherit; font-size: 13px; font-weight: 700; padding: 7px 10px; border-radius: 9px; cursor: pointer; }
+.sb-h.on { background: var(--accent); color: #fff; }
+.sb-bar2 { display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: end; margin: 10px 0; }
+.sb-bar2 .lab-f { min-width: 160px; }
+.sb-wrap { position: relative; }
+#sb-cv { width: 100%; height: min(62vh, 560px); display: block; border-radius: 14px; touch-action: none; cursor: crosshair; }
+.sb-info { position: absolute; top: 10px; right: 10px; background: rgba(13,12,28,.85); color: #fff; font-size: 12.5px; line-height: 1.5; padding: 8px 12px; border-radius: 10px; pointer-events: none; }
+.sb-info[hidden] { display: none; }

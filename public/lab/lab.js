@@ -38,7 +38,13 @@ const num = (root, id) => { const v = Number(String(root.querySelector('#' + id)
 const teoria = (titulo, html) => `<details class="lab-teoria"><summary>📘 ${titulo}</summary><div class="lab-teoria-in">${html}</div></details>`;
 const FUENTES = `<div class="lab-fuentes small muted"><b>Fuentes:</b> OpenStax, <i>Química 2.ª ed.</i> (CC BY 4.0) · B. Andersson, <i><a href="https://research.chalmers.se/publication/551551" target="_blank" rel="noopener">Chemical Reaction Engineering</a></i>, Chalmers 2026 (CC BY-NC-SA 4.0) · MinEduc, <i>Guía de Matemática para Bachillerato</i> 2023 · cinética microbiana de Monod (1949), Luedeking y Piret (1959) y Pirt (1965). Librerías: <a href="https://mathjs.org" target="_blank" rel="noopener">math.js</a> (Apache-2.0) y <a href="https://www.chartjs.org" target="_blank" rel="noopener">Chart.js</a> (MIT).</div>`;
 
-const PESTANAS = [['quimica', '⚗️', 'Química'], ['mate', '📐', 'Matemática'], ['reactores', '🏭', 'Reactores'], ['bio', '🧫', 'Bioprocesos']];
+const PESTANAS = [['quimica', '⚗️', 'Química'], ['mate', '📐', 'Matemática'], ['reactores', '🏭', 'Reactores'], ['bio', '🧫', 'Bioprocesos'], ['electronica', '🔌', 'Electrónica'], ['fisica', '🧲', 'Física'], ['simulador', '🎱', 'Simulador físico']];
+// Laboratorios que viven en sus propios módulos (se cargan solo al abrirlos).
+const EXTERNOS = {
+  electronica: async c => { await cargarScript('/vendor/wokwi/wokwi-elements.bundle.min.js'); const m = await import('./electronica/ui.js?v=2'); m.montarElectronica(c); },
+  fisica: async c => { const m = await import('./fisica.js?v=2'); m.montarFisica(c); },
+  simulador: async c => { await cargarScript('/vendor/matter/matter.min.js'); const m = await import('./sandbox.js?v=1'); m.montarSandbox(c); },
+};
 
 export async function vista(view, sub = []) {
   const tab = PESTANAS.some(p => p[0] === sub[0]) ? sub[0] : 'quimica';
@@ -48,7 +54,10 @@ export async function vista(view, sub = []) {
     <div class="lab-tabs">${PESTANAS.map(([k, ic, n]) => `<a class="lab-tab ${k === tab ? 'on' : ''}" href="#/lab/${k}">${ic} ${n}</a>`).join('')}</div>
     <div id="lab-cuerpo"><div class="card card-pad muted">Cargando herramientas…</div></div>`;
   const cuerpo = view.querySelector('#lab-cuerpo');
+  view.querySelector('.lab-tab.on')?.scrollIntoView({ inline: 'center', block: 'nearest' });
   try { await libs(); } catch (e) { cuerpo.innerHTML = `<div class="card card-pad">${esc(e.message)}</div>`; return; }
+  document.body.classList.toggle('ancho', !!EXTERNOS[tab]);
+  if (EXTERNOS[tab]) { try { cuerpo.innerHTML = ''; await EXTERNOS[tab](cuerpo); } catch (e) { cuerpo.innerHTML = `<div class="card card-pad">⚠️ No se pudo abrir este laboratorio: ${esc(e.message)}</div>`; } return; }
   ({ quimica: pQuimica, mate: pMate, reactores: pReactores, bio: pBio })[tab](cuerpo);
 }
 

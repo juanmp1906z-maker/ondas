@@ -949,6 +949,7 @@ async function router() {
   const view = $('#view');
   if (!view) return;
   setActiveNav();
+  document.body.classList.remove('ancho');
   window.scrollTo(0, 0);
   const [first, second] = parts;
   if (!first) return views.home(view, q);
@@ -959,7 +960,7 @@ async function router() {
   if (first === 'settings') return views.settings(view, q);
   if (first === 'estudio' && views.estudio) return views.estudio(view, q, parts.slice(1));
   if (first === 'juegos') return views.juegos(view, q, second);
-  if (first === 'lab') return import('/lab/lab.js?v=1').then(m => m.vista(view, parts.slice(1))).catch(e => { view.innerHTML = `<div class="card">${emptyState('x', 'No se pudo abrir el laboratorio', esc(e.message))}</div>`; });
+  if (first === 'lab') return import('/lab/lab.js?v=2').then(m => m.vista(view, parts.slice(1))).catch(e => { view.innerHTML = `<div class="card">${emptyState('x', 'No se pudo abrir el laboratorio', esc(e.message))}</div>`; });
   if (first === 'musica' && views.musica) return views.musica(view, q);
   if (first === 'asistente' && views.asistente) return views.asistente(view, q);
   if (first === 'post' && second) return views.post(view, q, second);
