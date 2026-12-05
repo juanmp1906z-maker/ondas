@@ -236,6 +236,13 @@ async function saveDataUrl(dataUrl) {
   return `/uploads/${id}${IMG_EXT[m[1]]}`;
 }
 
+async function saveImageBuffer(buf, mime) {
+  if (!IMG_EXT[mime] || buf.length > 5 * 1024 * 1024) return null;
+  const id = crypto.randomBytes(12).toString('hex');
+  await db.prepare('INSERT INTO images (id, mime, data, created_at) VALUES (?, ?, ?, ?)').run(id, mime, buf, now());
+  return `/uploads/${id}${IMG_EXT[mime]}`;
+}
+
 async function deleteImage(url) {
   if (!url) return;
   const name = path.basename(url);
@@ -1115,30 +1122,20 @@ route('GET', '/api/rtc/online', async ({ query, res }) => {
 // ---------- Cuenta oficial ONDAS: noticias automáticas con IA ----------
 const BOT_USER = 'ondas';
 const BOT_INTERVALO = Math.max(5, Number(process.env.BOT_INTERVAL_MIN) || 20) * 60e3;
-const BOT_TEMAS = [
-  { k: 'manabi', q: 'Manabí', tags: '#Manabí #Ecuador', h: 48 },
-  { k: 'tecnologia', q: 'tecnología innovación', tags: '#Tecnología', h: 48 },
-  { k: 'portoviejo', q: 'Portoviejo', tags: '#Portoviejo #Manabí', h: 72 },
-  { k: 'anime', q: 'anime temporada estreno', tags: '#Anime', h: 72 },
-  { k: 'ecuador', q: 'Ecuador', tags: '#Ecuador', h: 24 },
-  { k: 'medicina', q: 'medicina avance científico salud', tags: '#Medicina #Salud', h: 72 },
-  { k: 'manta', q: 'Manta Manabí', tags: '#Manta #Manabí', h: 72 },
-  { k: 'biotecnologia', q: 'biotecnología', tags: '#Biotecnología #Ciencia', h: 96 },
-  { k: 'manga', q: 'manga', tags: '#Manga #Anime', h: 96 },
-  { k: 'manabi2', q: 'Manabí provincia', tags: '#Manabí', h: 72 },
-  { k: 'isekai', q: 'isekai anime', tags: '#Isekai #Anime', h: 168 },
-  { k: 'ia', q: 'inteligencia artificial', tags: '#IA #Tecnología', h: 48 },
-];
+// Temas y fuentes (feeds RSS de los propios medios, con imagen) en lib/noticias.js.
+const FUENTES = require('./lib/noticias.js');
+const BOT_TEMAS = FUENTES.TEMAS;
 const hashTexto = s => crypto.createHash('sha1').update(String(s).toLowerCase().replace(/[^a-z0-9áéíóúñ]+/gi, ' ').trim()).digest('hex');
 let botOcupado = false;
+const BOT_BIO = 'Cuenta oficial de Ondas 📰 Noticias de Portoviejo, Manabí y Ecuador (incluida la política local), tecnología, medicina, anime, mundo geek y cultura pop, redactadas automáticamente con IA a partir de medios verificables.';
 async function cuentaBot() {
   let u = await db.prepare('SELECT * FROM users WHERE username = ?').get(BOT_USER);
   if (!u) {
-    const id = await createUser(BOT_USER, 'ONDAS Noticias', crypto.randomBytes(24).toString('hex'), {
-      bio: 'Cuenta oficial de Ondas 📰 Noticias de Manabí, Portoviejo y Ecuador, tecnología, ciencia, medicina y anime, redactadas automáticamente con IA a partir de medios verificables.',
-      location: 'Portoviejo, Manabí' });
+    const id = await createUser(BOT_USER, 'ONDAS Noticias', crypto.randomBytes(24).toString('hex'), { bio: BOT_BIO, location: 'Portoviejo, Manabí' });
     await db.prepare('UPDATE users SET avatar = ? WHERE id = ?').run('/favicon.svg', id);
     u = await db.prepare('SELECT * FROM users WHERE id = ?').get(id);
+  } else if (u.bio !== BOT_BIO) {
+    await db.prepare('UPDATE users SET bio = ? WHERE id = ?').run(BOT_BIO, u.id);
   }
   // Todos siguen a la cuenta oficial para ver sus noticias en "Siguiendo".
   await db.prepare(`INSERT OR IGNORE INTO follows (follower_id, following_id, created_at) SELECT id, ?, ? FROM users WHERE id != ?`).run(u.id, now(), u.id);
@@ -1152,14 +1149,15 @@ async function botGuardar(key, value) {
 }
 async function redactarNoticia(tema, n, claves) {
   const prompt = `Redacta una publicación para la cuenta oficial de noticias de la red social ONDAS (Ecuador).
-Noticia: "${n.title}"
-Medio: ${n.source}. Fecha: ${n.date ? new Date(n.date).toLocaleString('es-EC', { timeZone: 'America/Guayaquil', dateStyle: 'medium', timeStyle: 'short' }) : 'reciente'}.
-Tema de la sección: ${tema.k}.
+Titular: "${n.title}"
+Resumen del medio: "${(n.summary || '').slice(0, 500)}"
+Medio: ${n.source}. Fecha: ${n.ts ? new Date(n.ts).toLocaleString('es-EC', { timeZone: 'America/Guayaquil', dateStyle: 'medium', timeStyle: 'short' }) : 'reciente'}.
+Sección: ${tema.nombre}.
 Reglas:
-- Español neutro, tono informativo y cercano, en 2 a 4 frases (máximo 420 caracteres).
+- Español neutro, tono informativo y cercano, en 2 a 4 frases (máximo 420 caracteres).${tema.ingles ? '\n- La noticia está en inglés: tradúcela al español; deja en su idioma original los títulos de obras y nombres propios.' : ''}
 - Empieza con un emoji relacionado y un titular breve en mayúsculas iniciales, seguido de dos puntos.
-- Usa SOLO la información del titular. No inventes cifras, nombres, citas, fechas ni detalles que no estén en él. Si das contexto, que sea general y seguro.
-- Sin opiniones políticas ni sensacionalismo. No incluyas enlaces ni hashtags (los agrego yo).
+- Usa SOLO la información del titular y del resumen. No inventes cifras, nombres, citas, fechas ni detalles que no estén ahí.
+- Sin sensacionalismo. No incluyas enlaces ni hashtags (los agrego yo).${tema.politica ? '\n- Es política: sé estrictamente neutral. Atribuye cada afirmación al medio o a quien la dijo, no opines, no califiques a personas ni partidos y no tomes partido.' : '\n- Sin opiniones políticas.'}
 Devuelve solo el texto de la publicación.`;
   let err;
   for (const key of claves) {
@@ -1183,21 +1181,26 @@ async function botPublicar({ forzar = false } = {}) {
     await botGuardar('BOT_LAST_RUN', now());
     const bot = await cuentaBot();
     let idx = Number(await botLeer('BOT_TOPIC_IDX')) || 0;
-    // Prueba hasta 4 temas seguidos hasta encontrar una noticia nueva y reciente.
-    for (let intento = 0; intento < 4; intento++, idx++) {
+    // Prueba hasta 5 temas seguidos hasta encontrar una noticia nueva, reciente y con imagen.
+    for (let intento = 0; intento < 5; intento++, idx++) {
       const tema = BOT_TEMAS[idx % BOT_TEMAS.length];
-      const items = await noticias(tema.q, 20);
+      const items = await FUENTES.candidatas(tema);
+      let sinImagen = 0;
       for (const n of items) {
-        const edad = n.date ? now() - Date.parse(n.date) : 0;
-        if (n.date && (isNaN(edad) || edad > tema.h * 3600e3)) continue;
+        if (n.ts && now() - n.ts > tema.h * 3600e3) continue;
         const hu = hashTexto(n.url), ht = hashTexto(n.title);
         const visto = await db.prepare('SELECT 1 FROM news_posted WHERE hash IN (?, ?)').get(hu, ht);
         if (visto) continue;
+        // Imagen de portada: la del feed o, si no sirve, la que el medio publica para vistas previas (og:image).
+        let img = n.image ? await FUENTES.descargarImagen(n.image) : null;
+        if (!img) img = await FUENTES.descargarImagen(await FUENTES.imagenDeArticulo(n.url));
+        if (!img) { if (++sinImagen >= 4) break; continue; }
         await db.prepare('INSERT OR IGNORE INTO news_posted (hash, topic, created_at) VALUES (?, ?, ?)').run(ht, tema.k, now());
         await db.prepare('INSERT OR IGNORE INTO news_posted (hash, topic, created_at) VALUES (?, ?, ?)').run(hu, tema.k, now());
         const texto = await redactarNoticia(tema, n, claves.sort(() => Math.random() - .5));
+        const imagen = await saveImageBuffer(img.buf, img.mime);
         const contenido = `${texto}\n\n${tema.tags} #ONDASNoticias\n📰 Fuente: ${n.source}\n${n.url}`;
-        const r = await db.prepare('INSERT INTO posts (user_id, content, created_at) VALUES (?, ?, ?)').run(bot.id, contenido, now());
+        const r = await db.prepare('INSERT INTO posts (user_id, content, image, created_at) VALUES (?, ?, ?, ?)').run(bot.id, contenido, imagen, now());
         await db.prepare('UPDATE news_posted SET post_id = ? WHERE hash IN (?, ?)').run(r.lastInsertRowid, hu, ht);
         await botGuardar('BOT_TOPIC_IDX', idx + 1);
         console.log(`[ONDAS bot] publicado (${tema.k}): ${n.title.slice(0, 80)}`);
