@@ -1122,7 +1122,7 @@ route('GET', '/api/rtc/online', async ({ query, res }) => {
 
 // ---------- Cuenta oficial ONDAS: noticias automáticas con IA ----------
 const BOT_USER = 'ondas';
-const BOT_INTERVALO = Math.max(5, Number(process.env.BOT_INTERVAL_MIN) || 20) * 60e3;
+const BOT_INTERVALO = Math.max(5, Number(process.env.BOT_INTERVAL_MIN) || 5) * 60e3;
 // Temas y fuentes (feeds RSS de los propios medios, con imagen) en lib/noticias.js.
 const FUENTES = require('./lib/noticias.js');
 const BOT_TEMAS = FUENTES.TEMAS;
