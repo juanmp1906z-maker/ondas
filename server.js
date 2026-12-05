@@ -804,7 +804,8 @@ route('GET', '/api/juego/sheet', ({ req, res, user, body, query }) => hojaJuego(
 route('POST', '/api/juego/sheet', ({ req, res, user, body, query }) => hojaJuego(req, res, user, body, query));
 
 // ---------- Secretos de la app (Gemini): .env → se copian a Turso; en Render se leen de Turso ----------
-const SECRETOS = { GEMINI_API_KEY: process.env.GEMINI_API_KEY || '', BOT_GEMINI_KEYS: process.env.BOT_GEMINI_KEYS || '' };
+const SECRETOS = { GEMINI_API_KEY: process.env.GEMINI_API_KEY || '', BOT_GEMINI_KEYS: process.env.BOT_GEMINI_KEYS || '',
+  EDU_GEMINI_KEYS: process.env.EDU_GEMINI_KEYS || '' };
 async function sincronizarSecretos() {
   for (const name of Object.keys(SECRETOS)) {
     try {
@@ -1157,7 +1158,9 @@ Reglas:
 - Español neutro, tono informativo y cercano, en 2 a 4 frases (máximo 420 caracteres).${tema.ingles ? '\n- La noticia está en inglés: tradúcela al español; deja en su idioma original los títulos de obras y nombres propios.' : ''}
 - Empieza con un emoji relacionado y un titular breve en mayúsculas iniciales, seguido de dos puntos.
 - Usa SOLO la información del titular y del resumen. No inventes cifras, nombres, citas, fechas ni detalles que no estén ahí.
-- Sin sensacionalismo. No incluyas enlaces ni hashtags (los agrego yo).${tema.politica ? '\n- Es política: sé estrictamente neutral. Atribuye cada afirmación al medio o a quien la dijo, no opines, no califiques a personas ni partidos y no tomes partido.' : '\n- Sin opiniones políticas.'}
+- Sin sensacionalismo. No incluyas enlaces ni hashtags (los agrego yo).${tema.edu ? `
+- Es la sección de educación superior para estudiantes y aspirantes de Ecuador (Manabí) que quieren estudiar en universidades públicas de Ecuador o de Argentina.
+- FILTRO: si la noticia NO es útil para un estudiante o aspirante (admisión, examen de acceso, cupos, inscripciones, becas, carreras u oferta académica, calendario académico, requisitos de ingreso, ingreso de extranjeros, logros académicos o investigaciones de la universidad), responde EXACTAMENTE la palabra DESCARTAR y nada más. Descarta deportes, licitaciones, contrataciones, elecciones internas y actos protocolares.` : ''}${tema.politica ? '\n- Es política: sé estrictamente neutral. Atribuye cada afirmación al medio o a quien la dijo, no opines, no califiques a personas ni partidos y no tomes partido.' : '\n- Sin opiniones políticas.'}
 Devuelve solo el texto de la publicación.`;
   let err;
   for (const key of claves) {
@@ -1174,8 +1177,9 @@ async function botPublicar({ forzar = false } = {}) {
   botOcupado = true;
   try {
     if (!SECRETOS.BOT_GEMINI_KEYS) await sincronizarSecretos();
-    const claves = SECRETOS.BOT_GEMINI_KEYS.split(',').map(s => s.trim()).filter(Boolean);
-    if (!claves.length) return { ok: false, motivo: 'sin claves del bot' };
+    const lista = s => (s || '').split(',').map(x => x.trim()).filter(Boolean);
+    const claves = lista(SECRETOS.BOT_GEMINI_KEYS), clavesEdu = lista(SECRETOS.EDU_GEMINI_KEYS);
+    if (!claves.length && !clavesEdu.length) return { ok: false, motivo: 'sin claves del bot' };
     const ultimo = Number(await botLeer('BOT_LAST_RUN')) || 0;
     if (!forzar && now() - ultimo < BOT_INTERVALO) return { ok: false, motivo: 'aún no toca', proximo_en_min: Math.ceil((BOT_INTERVALO - (now() - ultimo)) / 60e3) };
     await botGuardar('BOT_LAST_RUN', now());
@@ -1185,7 +1189,7 @@ async function botPublicar({ forzar = false } = {}) {
     for (let intento = 0; intento < 5; intento++, idx++) {
       const tema = BOT_TEMAS[idx % BOT_TEMAS.length];
       const items = await FUENTES.candidatas(tema);
-      let sinImagen = 0;
+      let sinImagen = 0, descartadas = 0;
       for (const n of items) {
         if (n.ts && now() - n.ts > tema.h * 3600e3) continue;
         const hu = hashTexto(n.url), ht = hashTexto(n.title);
@@ -1197,7 +1201,15 @@ async function botPublicar({ forzar = false } = {}) {
         if (!img) { if (++sinImagen >= 4) break; continue; }
         await db.prepare('INSERT OR IGNORE INTO news_posted (hash, topic, created_at) VALUES (?, ?, ?)').run(ht, tema.k, now());
         await db.prepare('INSERT OR IGNORE INTO news_posted (hash, topic, created_at) VALUES (?, ?, ?)').run(hu, tema.k, now());
-        const texto = await redactarNoticia(tema, n, claves.sort(() => Math.random() - .5));
+        // Educación usa sus propias claves (y las generales de respaldo); el resto, las del bot.
+        const mezcla = a => a.slice().sort(() => Math.random() - .5);
+        const usar = tema.edu ? [...mezcla(clavesEdu), ...mezcla(claves)] : [...mezcla(claves), ...mezcla(clavesEdu)];
+        const texto = await redactarNoticia(tema, n, usar);
+        if (/^\W*DESCARTAR\W*$/i.test(texto) || texto.length < 40) {
+          console.log(`[ONDAS bot] descartada (${tema.k}): ${n.title.slice(0, 80)}`);
+          if (++descartadas >= 4) break; // no gastar demasiadas llamadas a la IA en un solo tema
+          continue;
+        }
         const imagen = await saveImageBuffer(img.buf, img.mime);
         const contenido = `${texto}\n\n${tema.tags} #ONDASNoticias\n📰 Fuente: ${n.source}\n${n.url}`;
         const r = await db.prepare('INSERT INTO posts (user_id, content, image, created_at) VALUES (?, ?, ?, ?)').run(bot.id, contenido, imagen, now());
