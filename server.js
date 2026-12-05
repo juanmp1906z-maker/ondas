@@ -1201,9 +1201,10 @@ async function botPublicar({ forzar = false } = {}) {
         if (!img) { if (++sinImagen >= 4) break; continue; }
         await db.prepare('INSERT OR IGNORE INTO news_posted (hash, topic, created_at) VALUES (?, ?, ?)').run(ht, tema.k, now());
         await db.prepare('INSERT OR IGNORE INTO news_posted (hash, topic, created_at) VALUES (?, ?, ?)').run(hu, tema.k, now());
-        // Educación usa sus propias claves (y las generales de respaldo); el resto, las del bot.
-        const mezcla = a => a.slice().sort(() => Math.random() - .5);
-        const usar = tema.edu ? [...mezcla(clavesEdu), ...mezcla(claves)] : [...mezcla(claves), ...mezcla(clavesEdu)];
+        // Todas las claves del bot (generales + educación) se reparten por igual en orden aleatorio;
+        // la del asistente Onda IA queda al final, solo de respaldo, para no agotarle la cuota.
+        const usar = [...new Set([...claves, ...clavesEdu])].sort(() => Math.random() - .5);
+        if (SECRETOS.GEMINI_API_KEY && !usar.includes(SECRETOS.GEMINI_API_KEY)) usar.push(SECRETOS.GEMINI_API_KEY);
         const texto = await redactarNoticia(tema, n, usar);
         if (/^\W*DESCARTAR\W*$/i.test(texto) || texto.length < 40) {
           console.log(`[ONDAS bot] descartada (${tema.k}): ${n.title.slice(0, 80)}`);
