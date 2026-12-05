@@ -1228,7 +1228,7 @@ async function botPublicar({ forzar = false } = {}) {
 }
 // Lo puede llamar un programador externo (GitHub Actions) cada 15 min: solo publica si ya pasó el intervalo.
 route('GET', '/api/bot/tick', async ({ res }) => send(res, 200, await botPublicar()), { auth: false });
-setInterval(() => botPublicar().catch(() => {}), 5 * 60e3); // mientras el servidor esté despierto
+setInterval(() => botPublicar().catch(() => {}), 60e3); // mientras el servidor esté despierto
 
 // ---------- servidor ----------
 function serveStatic(req, res, pathname) {
