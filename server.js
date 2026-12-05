@@ -1181,7 +1181,7 @@ async function botPublicar({ forzar = false } = {}) {
     const claves = lista(SECRETOS.BOT_GEMINI_KEYS), clavesEdu = lista(SECRETOS.EDU_GEMINI_KEYS);
     if (!claves.length && !clavesEdu.length) return { ok: false, motivo: 'sin claves del bot' };
     const ultimo = Number(await botLeer('BOT_LAST_RUN')) || 0;
-    if (!forzar && now() - ultimo < BOT_INTERVALO) return { ok: false, motivo: 'aún no toca', proximo_en_min: Math.ceil((BOT_INTERVALO - (now() - ultimo)) / 60e3) };
+    if (!forzar && now() - ultimo < BOT_INTERVALO - 15e3) return { ok: false, motivo: 'aún no toca', proximo_en_min: Math.ceil((BOT_INTERVALO - (now() - ultimo)) / 60e3) };
     await botGuardar('BOT_LAST_RUN', now());
     const bot = await cuentaBot();
     let idx = Number(await botLeer('BOT_TOPIC_IDX')) || 0;
