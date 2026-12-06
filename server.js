@@ -805,7 +805,7 @@ route('POST', '/api/juego/sheet', ({ req, res, user, body, query }) => hojaJuego
 
 // ---------- Secretos de la app (Gemini): .env → se copian a Turso; en Render se leen de Turso ----------
 const SECRETOS = { GEMINI_API_KEY: process.env.GEMINI_API_KEY || '', BOT_GEMINI_KEYS: process.env.BOT_GEMINI_KEYS || '',
-  EDU_GEMINI_KEYS: process.env.EDU_GEMINI_KEYS || '' };
+  EDU_GEMINI_KEYS: process.env.EDU_GEMINI_KEYS || '', SCI_GEMINI_KEYS: process.env.SCI_GEMINI_KEYS || '' };
 async function sincronizarSecretos() {
   for (const name of Object.keys(SECRETOS)) {
     try {
@@ -1155,10 +1155,14 @@ Resumen del medio: "${(n.summary || '').slice(0, 500)}"
 Medio: ${n.source}. Fecha: ${n.ts ? new Date(n.ts).toLocaleString('es-EC', { timeZone: 'America/Guayaquil', dateStyle: 'medium', timeStyle: 'short' }) : 'reciente'}.
 Sección: ${tema.nombre}.
 Reglas:
-- Español neutro, tono informativo y cercano, en 2 a 4 frases (máximo 420 caracteres).${tema.ingles ? '\n- La noticia está en inglés: tradúcela al español; deja en su idioma original los títulos de obras y nombres propios.' : ''}
+- Español neutro, tono informativo y cercano, en 2 a 4 frases (máximo 420 caracteres).
+- Si la noticia está en inglés, tradúcela al español; deja en su idioma original los títulos de obras y nombres propios.
 - Empieza con un emoji relacionado y un titular breve en mayúsculas iniciales, seguido de dos puntos.
 - Usa SOLO la información del titular y del resumen. No inventes cifras, nombres, citas, fechas ni detalles que no estén ahí.
-- Sin sensacionalismo. No incluyas enlaces ni hashtags (los agrego yo).${tema.edu ? `
+- Sin sensacionalismo. No incluyas enlaces ni hashtags (los agrego yo).${tema.sci ? `
+- Es la sección de ciencia (${tema.nombre}) para estudiantes de ingeniería, biotecnología y medicina.
+- FILTRO: si la noticia NO trata de un avance, descubrimiento, investigación o invento real de ingeniería, biotecnología, medicina o ciencia (por ejemplo: ofertas, descuentos, productos de consumo, arqueología, curiosidades sin estudio detrás, consejos de estilo de vida), responde EXACTAMENTE la palabra DESCARTAR y nada más.
+- Si es un estudio, di quién lo hizo y aclara que son resultados de investigación (no recomiendes tratamientos).` : ''}${tema.edu ? `
 - Es la sección de educación superior para estudiantes y aspirantes de Ecuador (Manabí) que quieren estudiar en universidades públicas de Ecuador o de Argentina.
 - FILTRO: si la noticia NO es útil para un estudiante o aspirante (admisión, examen de acceso, cupos, inscripciones, becas, carreras u oferta académica, calendario académico, requisitos de ingreso, ingreso de extranjeros, logros académicos o investigaciones de la universidad), responde EXACTAMENTE la palabra DESCARTAR y nada más. Descarta deportes, licitaciones, contrataciones, elecciones internas y actos protocolares.` : ''}${tema.politica ? '\n- Es política: sé estrictamente neutral. Atribuye cada afirmación al medio o a quien la dijo, no opines, no califiques a personas ni partidos y no tomes partido.' : '\n- Sin opiniones políticas.'}
 Devuelve solo el texto de la publicación.`;
@@ -1178,8 +1182,8 @@ async function botPublicar({ forzar = false } = {}) {
   try {
     if (!SECRETOS.BOT_GEMINI_KEYS) await sincronizarSecretos();
     const lista = s => (s || '').split(',').map(x => x.trim()).filter(Boolean);
-    const claves = lista(SECRETOS.BOT_GEMINI_KEYS), clavesEdu = lista(SECRETOS.EDU_GEMINI_KEYS);
-    if (!claves.length && !clavesEdu.length) return { ok: false, motivo: 'sin claves del bot' };
+    const claves = lista(SECRETOS.BOT_GEMINI_KEYS), clavesEdu = lista(SECRETOS.EDU_GEMINI_KEYS), clavesSci = lista(SECRETOS.SCI_GEMINI_KEYS);
+    if (!claves.length && !clavesEdu.length && !clavesSci.length) return { ok: false, motivo: 'sin claves del bot' };
     const ultimo = Number(await botLeer('BOT_LAST_RUN')) || 0;
     if (!forzar && now() - ultimo < BOT_INTERVALO - 15e3) return { ok: false, motivo: 'aún no toca', proximo_en_min: Math.ceil((BOT_INTERVALO - (now() - ultimo)) / 60e3) };
     await botGuardar('BOT_LAST_RUN', now());
@@ -1203,7 +1207,9 @@ async function botPublicar({ forzar = false } = {}) {
         await db.prepare('INSERT OR IGNORE INTO news_posted (hash, topic, created_at) VALUES (?, ?, ?)').run(hu, tema.k, now());
         // Todas las claves del bot (generales + educación) se reparten por igual en orden aleatorio;
         // la del asistente Onda IA queda al final, solo de respaldo, para no agotarle la cuota.
-        const usar = [...new Set([...claves, ...clavesEdu])].sort(() => Math.random() - .5);
+        // La clave de ciencia (SCI) se dedica solo a ingeniería, biotecnología, medicina y ciencia; esas secciones la usan primero.
+        const general = [...new Set([...claves, ...clavesEdu])].filter(k => !clavesSci.includes(k)).sort(() => Math.random() - .5);
+        const usar = tema.sci ? [...clavesSci, ...general] : general;
         if (SECRETOS.GEMINI_API_KEY && !usar.includes(SECRETOS.GEMINI_API_KEY)) usar.push(SECRETOS.GEMINI_API_KEY);
         const texto = await redactarNoticia(tema, n, usar);
         if (/^\W*DESCARTAR\W*$/i.test(texto) || texto.length < 40) {
