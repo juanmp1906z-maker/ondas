@@ -1,0 +1,10 @@
+Mundial Ondas · materiales usados
+
+Cuerpos, caras, pieles, peinados, ropa y calzado: MakeHuman Community, activos del sistema (CC0).
+  https://static.makehumancommunity.org/assets/assetpacks/makehuman_system_assets.html
+Movimiento: The data used in this project was obtained from mocap.cs.cmu.edu.
+  The database was created with funding from NSF EIA-0196217.
+  Conversión a BVH: Bruce Hahne (cgspeed).
+Césped: ambientCG, Grass004 (CC0). https://ambientcg.com
+Motor 3D: three.js (MIT).
+Las selecciones usan nombres de países; los jugadores, escudos y uniformes son inventados.
