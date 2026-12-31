@@ -25,8 +25,8 @@ const Llamadas = {
     if (k !== 'invita' || viejo || this.llamada || location.hash.startsWith('#/juegos/futbol')) return;
     const el = document.createElement('div'); el.id = 'reto'; el.className = 'card'; el.dataset.id = ev.callId;
     el.style.cssText = 'position:fixed;right:16px;bottom:84px;z-index:200;padding:16px;width:min(330px,calc(100vw - 32px));box-shadow:0 12px 40px rgba(0,0,0,.35)';
-    el.innerHTML = `<div class="name">⚽ ${esc(ev.from.name)} te reta</div><p class="muted small" style="margin:6px 0 12px">Partido en línea de Mundial Ondas, con llamada si quieres.</p>
-      <div class="row"><button class="btn btn-primary btn-sm" data-r="si">Jugar</button><button class="btn btn-ghost btn-sm" data-r="no">Ahora no</button></div>`;
+    el.innerHTML = `<div class="name">⚽ ${esc(ev.from.name)} ${ev.data.sala ? 'te llama' : 'te reta'}</div><p class="muted small" style="margin:6px 0 12px">${ev.data.sala ? 'Quiere hablar contigo y jugar Mundial Ondas.' : 'Partido en línea de Mundial Ondas, con llamada si quieres.'}</p>
+      <div class="row"><button class="btn btn-primary btn-sm" data-r="si">${ev.data.sala ? 'Contestar' : 'Jugar'}</button><button class="btn btn-ghost btn-sm" data-r="no">Ahora no</button></div>`;
     const fin = setTimeout(() => el.remove(), 42000);
     el.onclick = e => {
       const r = e.target.closest('[data-r]')?.dataset.r; if (!r) return;

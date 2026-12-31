@@ -1,6 +1,6 @@
 /* Mundial Ondas · partida en línea y llamada. La señal viaja por Ondas; el juego, la voz y el video van directo entre los dos navegadores. */
 const ICE = [{ urls: ['stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:19302', 'stun:stun.cloudflare.com:3478'] }];
-const api = async (m, u, b) => { const r = await fetch(u, { method: m, headers: b ? { 'Content-Type': 'application/json' } : {}, body: b ? JSON.stringify(b) : undefined }), d = await r.json().catch(() => ({})); if (!r.ok) throw new Error(r.status === 401 ? 'Entra a tu cuenta de Ondas para jugar en línea' : d.error || 'No se pudo conectar'); return d; };
+const api = async (m, u, b) => { const r = await fetch(u, { method: m, headers: b ? { 'Content-Type': 'application/json' } : {}, body: b ? JSON.stringify(b) : undefined }), d = await r.json().catch(() => ({})); if (!r.ok) throw new Error(r.status === 401 && !/login/.test(u) ? 'Entra a tu cuenta de Ondas para jugar en línea' : d.error || 'No se pudo conectar'); return d; };
 export class Red {
   constructor(h) { this.h = h; this.s = null; this.stream = null; this.mic = null; this.cam = null; }
   conectar() { return this.con || (this.con = this._con().catch(e => { this.con = null; throw e; })); } // una sola conexión aunque se pida dos veces
@@ -8,6 +8,11 @@ export class Red {
     this.yo = (await api('GET', '/api/me')).user; if (!this.yo) throw new Error('Entra a tu cuenta de Ondas para jugar en línea');
     this.es = new EventSource('/api/rtc/events'); this.es.onmessage = e => { try { const d = JSON.parse(e.data); if (d.type === 'juego') this.recibe(d); } catch {} }; return this.yo;
   }
+  /* cuenta: es la misma de Ondas, se puede crear o abrir sin salir del juego */
+  async entrar(d, nueva) { const r = await api('POST', nueva ? '/api/register' : '/api/login', d); this.desconecta(); await this.conectar(); return r.user; }
+  async salir() { this.cancelar(); await api('POST', '/api/logout', {}); this.desconecta(); }
+  desconecta() { this.es && this.es.close(); this.es = this.con = this.yo = null; }
+  async agregar(n) { n = n.trim().replace(/^@/, '').toLowerCase(); if (!/^[a-z0-9_]{3,20}$/.test(n)) throw new Error('Escribe el usuario de tu amigo, sin espacios'); if (n === this.yo.username) throw new Error('Ese eres tú: escribe el usuario de tu amigo'); if ((await this.contactos()).some(u => u.username === n)) return false; await api('POST', `/api/users/${encodeURIComponent(n)}/follow`, {}); return true; }
   async contactos() {
     const y = encodeURIComponent(this.yo.username), l = await Promise.all(['following', 'followers'].map(k => api('GET', `/api/users/${y}/${k}`))), m = new Map(); l.forEach(x => x.users.forEach(u => m.set(u.id, u))); const a = [...m.values()].slice(0, 100); if (!a.length) return a;
     const on = new Set((await api('GET', '/api/rtc/online?ids=' + a.map(u => u.id).join())).online); return a.map(u => ({ id: u.id, name: u.name, username: u.username, avatar: u.avatar, on: on.has(u.id) })).sort((x, z) => z.on - x.on);
