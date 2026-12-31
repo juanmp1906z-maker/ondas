@@ -804,7 +804,7 @@ views.juegos = async (view, q, id) => {
   }
   view.innerHTML = `<div class="page-head"><a class="icon-btn" href="#/juegos" aria-label="Volver">${icon('back')}</a><h1 class="ellipsis">${esc(j.titulo)}</h1><span class="spacer"></span>
       <button class="btn btn-sm" id="game-full">${icon('expand', 'sm')} Pantalla completa</button></div>
-    <div class="game-frame card"><iframe id="game-if" src="${esc(j.src)}" title="${esc(j.titulo)}" allow="fullscreen; autoplay; clipboard-write; microphone; camera; gamepad" allowfullscreen></iframe></div>
+    <div class="game-frame card" data-juego="${esc(j.id)}"><iframe id="game-if" src="${esc(j.src)}" title="${esc(j.titulo)}" allow="fullscreen; autoplay; clipboard-write; microphone; camera; gamepad" allowfullscreen></iframe></div>
     <p class="muted small" style="margin:10px 4px">${esc(j.nota || 'Las conversaciones con los personajes usan IA a través del servidor de Ondas: tus claves no quedan expuestas en la página.')}</p>`;
   document.body.classList.add('ancho'); // el juego usa todo el ancho, sin la columna derecha
   const lleno = pantallaJuego($('.game-frame', view)); $('#game-full').onclick = () => lleno(true);
