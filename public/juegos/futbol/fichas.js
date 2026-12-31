@@ -2,6 +2,7 @@
 import { EQUIPOS, porCod, uniformes, alinea, rinde } from './equipos.js';
 import { ATR, GRUPOS, GRUPOS_P, PUESTOS, ESTILOS, LUGARES } from './atributos.js';
 import { FORMACIONES } from './simulacion.js';
+import { PLANES, AJUSTES, plan, limpia, nombrePlan } from './tacticas.js';
 export function fichas(C) {
   const { $, $$, pon, esc, bd, lee, guarda, aviso } = C, fotos = new Map(), col = v => v >= 88 ? '#2fd07a' : v >= 78 ? '#9bd84a' : v >= 66 ? '#ffd45e' : v >= 50 ? '#ff9d4a' : '#ff6b6b';
   const todos = EQUIPOS.flatMap(e => [...e.jug, ...e.banca]), porId = Object.fromEntries(todos.map(j => [j.id, j]));
@@ -32,7 +33,7 @@ export function fichas(C) {
   }
   /* alineación sobre el campo. En partido (o.P) solo se hacen cambios con el banquillo */
   function plantilla(base, vol, o = {}) {
-    let e = o.P ? o.eq : alinea(base, lee('alin', {})[base.cod]), sel = -1; const F = FORMACIONES[e.forma], L = LUGARES[e.forma];
+    let e = o.P ? o.eq : conPlan(alinea(base, lee('alin', {})[base.cod])), sel = -1; const F = FORMACIONES[e.forma], L = LUGARES[e.forma];
     const pinta = () => { const l = [...e.jug, ...e.banca], q = l[sel], ficho = (j, k) => { const v = k < 11 ? rinde(j, L[k]) : j.media, p = o.P && k < 11 ? o.P.j[o.e * 11 + k] : null, pos = k < 11 ? `style="left:${(F[k][1] + 1) * 50}%;top:${k ? 71 - (F[k][0] + .8) / 1.12 * 60 : 91}%"` : ''; return `<button class="chi ${k === sel ? 'on' : ''} ${p && p.fuera ? 'roj' : ''}" ${pos} data-k="${k}"><i style="--c:${col(v)}">${v}</i><b>${esc(j.nombre)}</b><small>${k < 11 ? L[k] : j.pos} · ${j.dor}</small>${p ? `<u><s style="width:${p.ene * 100 | 0}%"></s></u>` : ''}</button>`; };
       pon(`<div class="capa centro"><div class="caja pla"><h2>${bd(base)} ${o.P ? `Cambios <small>(quedan ${o.quedan()})</small>` : esc(e.nombre)} <span class="gris" style="font-size:16px">${e.forma}</span></h2><p class="gris">${o.P ? 'Toca a quien sale y luego a quien entra. La barra es la energía que le queda.' : 'Toca a dos jugadores para intercambiarlos.'}</p><div class="cam2">${e.jug.map(ficho).join('')}</div><h3>Banquillo</h3><div class="ban">${e.banca.map((j, i) => ficho(j, i + 11)).join('') || '<p class="gris">Nadie disponible</p>'}</div><div class="fila" style="margin-top:12px"><button class="bt p" id="vol">Listo</button>${q ? `<button class="bt" id="fic">Ficha de ${esc(q.nombre)}</button>` : ''}${o.P ? '' : '<button class="bt" id="res">Alineación original</button>'}</div></div></div>`);
       $('#vol').onclick = vol; if (q) $('#fic').onclick = () => ficha(q, pinta); if ($('#res')) $('#res').onclick = () => { const a = lee('alin', {}); delete a[base.cod]; guarda('alin', a); e = base; sel = -1; pinta(); };
@@ -40,5 +41,23 @@ export function fichas(C) {
         if (o.P) { if (x > 10 || y < 11) { sel = k; return pinta(); } if (!o.quedan()) return aviso('Ya hiciste los cinco cambios'); if (o.P.j[o.e * 11 + x].fuera) return aviso('Un expulsado no se puede cambiar'); o.cambia(x, y - 11); } else { const n = [...l]; [n[x], n[y]] = [n[y], n[x]]; e = { ...e, jug: n.slice(0, 11), banca: n.slice(11) }; const a = lee('alin', {}); a[base.cod] = n.map(j => j.dor); guarda('alin', a); } sel = -1; pinta(); }); };
     pinta();
   }
-  return { ficha, plantilla, explora };
+  const formas = Object.keys(FORMACIONES), conPlan = e => { const t = lee('tac', {})[e.cod]; return t ? { ...e, tac: limpia(t.t), forma: formas.includes(t.f) ? t.f : e.forma } : e; };
+  /* pizarra: el dibujo se mueve con lo que eliges y el motor lo obedece */
+  function estrategia(base, vol, o = {}) {
+    const e = o.P ? o.eq : conPlan(base); let t = limpia(o.P ? o.P.tac[o.e] : e.tac), f = e.forma;
+    const guardaT = () => { if (o.P) C.ordena(o.e, t, f); else { const a = lee('tac', {}); a[base.cod] = { t, f }; guarda('tac', a); } };
+    const pinta = () => { const y = $('.caja.piz'), sc = y ? y.scrollTop : 0;
+      pon(`<div class="capa centro"><div class="caja piz"><h2>${bd(base)} Estrategia <span class="gris" style="font-size:16px">${nombrePlan(t)}</span></h2><div class="pz"><div class="plz" role="radiogroup" aria-label="Plan de juego">${PLANES.map(([id, n, d], i) => `<button data-p="${id}" role="radio" aria-checked="${nombrePlan(t) === n}" class="${nombrePlan(t) === n ? 'on' : ''}"><kbd>${i + 1}</kbd><b>${n}</b><small>${d}</small></button>`).join('')}</div><canvas id="pzc" width="420" height="560" role="img" aria-label="Dibujo ${f} en la pizarra"></canvas><div class="ajt"><label><span>Dibujo</span><select id="pzf">${formas.map(x => `<option ${x === f ? 'selected' : ''}>${x}</option>`).join('')}</select></label>${AJUSTES.map(([k, n, l]) => `<div><span>${n}</span><div class="seg">${l.map((x, i) => `<button data-k="${k}" data-v="${i}" class="${t[k] === i ? 'on' : ''}" aria-pressed="${t[k] === i}">${x}</button>`).join('')}</div></div>`).join('')}</div></div><div class="fila" style="margin-top:12px"><button class="bt p" id="vol">Listo</button>${o.P ? '' : '<button class="bt" id="res">Estrategia original</button>'}</div></div></div>`);
+      $('.caja.piz').scrollTop = sc; pizarra($('#pzc'), f, t, base.local[0]); $('#vol').onclick = vol; if ($('#res')) $('#res').onclick = () => { const a = lee('tac', {}); delete a[base.cod]; guarda('tac', a); t = limpia(base.tac); f = base.forma; pinta(); };
+      $$('[data-p]', $('#ui')).forEach(b => b.onclick = () => { t = plan(b.dataset.p); guardaT(); pinta(); }); $$('[data-k]', $('#ui')).forEach(b => b.onclick = () => { t = { ...t, [b.dataset.k]: +b.dataset.v }; guardaT(); pinta(); }); $('#pzf').onchange = x => { f = x.target.value; guardaT(); pinta(); }; };
+    pinta();
+  }
+  function pizarra(cv, f, t, c) {
+    const g = cv.getContext('2d'), W = 420, H = 560; for (let i = 0; i < 8; i++) { g.fillStyle = i % 2 ? '#2b6a2c' : '#317533'; g.fillRect(0, i * 70, W, 70); } g.strokeStyle = 'rgba(255,255,255,.55)'; g.lineWidth = 2; g.strokeRect(12, 12, W - 24, H - 24); g.beginPath(); g.moveTo(12, H / 2); g.lineTo(W - 12, H / 2); g.moveTo(W / 2 + 50, H / 2); g.arc(W / 2, H / 2, 50, 0, 7); g.stroke(); g.strokeRect(W / 2 - 92, H - 92, 184, 80); g.strokeRect(W / 2 - 92, 12, 184, 80);
+    const P = FORMACIONES[f].map((p, i) => i ? [W / 2 + p[1] * (.82 + (t.anc - 1) * .12) * (W / 2 - 24), H * .47 - p[0] * H * .4 - (t.lin - 1) * 26 - (t.men - 1) * (i > 4 ? 22 : 8)] : [W / 2, H - 34]), fl = (x, y, X, Y) => { const a = Math.atan2(Y - y, X - x); g.strokeStyle = g.fillStyle = 'rgba(255,212,94,.95)'; g.lineWidth = 3; g.beginPath(); g.moveTo(x, y); g.lineTo(X, Y); g.stroke(); g.beginPath(); g.moveTo(X + Math.cos(a) * 9, Y + Math.sin(a) * 9); g.lineTo(X + Math.cos(a + 2.4) * 8, Y + Math.sin(a + 2.4) * 8); g.lineTo(X + Math.cos(a - 2.4) * 8, Y + Math.sin(a - 2.4) * 8); g.fill(); };
+    /* línea defensiva y zona de presión */ const yl = Math.max(...P.slice(1, 5).map(p => p[1])) + 16; g.setLineDash([8, 7]); g.strokeStyle = 'rgba(57,224,255,.9)'; g.beginPath(); g.moveTo(20, yl); g.lineTo(W - 20, yl); g.stroke(); g.setLineDash([]); const yp = [H * .5, H * .33, 14][t.pre]; g.fillStyle = 'rgba(255,91,122,.17)'; g.fillRect(14, yp, W - 28, yl - yp);
+    const n = [1, 2, 3][t.rit]; P.forEach((p, i) => { if (i > 7) fl(p[0], p[1] - 14, p[0] + (W / 2 - p[0]) * .1, p[1] - 14 - n * 17); }); if (t.ban) { fl(P[1][0], P[1][1] - 14, P[1][0], P[1][1] - 74); fl(P[4][0], P[4][1] - 14, P[4][0], P[4][1] - 74); }
+    P.forEach((p, i) => { g.fillStyle = i ? c : '#f2f4f8'; g.strokeStyle = '#0a1228'; g.lineWidth = 3; g.beginPath(); g.arc(p[0], p[1], 14, 0, 7); g.fill(); g.stroke(); });
+  }
+  return { ficha, plantilla, explora, estrategia, conPlan, formas };
 }
