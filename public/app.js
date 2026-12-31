@@ -747,7 +747,7 @@ views.settings = async view => {
 // ---------- juegos ----------
 const JUEGOS = [
   { id: 'alba', titulo: 'Fragmentos del Alba', src: '/juegos/alba/index.html', emoji: '🌅', logo: '/juegos/alba/logo.svg',
-    desc: 'Aventura de rol pixelada con personajes que conversan contigo gracias a la inteligencia artificial.' },
+    desc: 'Aventura de rol con ciudad viva, vecinos que conversan y te recuerdan gracias a la IA, combates laterales, guardias y calabozos.' },
 ];
 views.juegos = async (view, q, id) => {
   const j = JUEGOS.find(x => x.id === id);
