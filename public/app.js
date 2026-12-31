@@ -745,6 +745,27 @@ views.settings = async view => {
 };
 
 // ---------- juegos ----------
+// Pantalla completa que funciona en todos los navegadores: el marco ocupa toda la ventana con CSS (iPhone no deja
+// pedir pantalla completa para un juego) y, donde el navegador lo permite, además se oculta su barra y se gira.
+function pantallaJuego(marco) {
+  const doc = document, raiz = doc.documentElement, activo = () => doc.fullscreenElement || doc.webkitFullscreenElement;
+  let on = false, pedida = false;
+  const salir = doc.createElement('button'); salir.className = 'game-exit'; salir.type = 'button'; salir.setAttribute('aria-label', 'Salir de pantalla completa'); salir.textContent = '✕'; marco.append(salir);
+  const cambio = () => { if (activo()) pedida = true; else if (pedida) { pedida = false; poner(false); } };
+  const fuera = () => { poner(false); doc.removeEventListener('fullscreenchange', cambio); doc.removeEventListener('webkitfullscreenchange', cambio); removeEventListener('hashchange', fuera); if (window.ondasLleno === poner) delete window.ondasLleno; };
+  function poner(v, api = true) {
+    if (v !== on) { on = v; marco.classList.toggle('lleno', v); raiz.classList.toggle('juego-lleno', v); }
+    if (v && api && !activo()) {
+      const f = raiz.requestFullscreen || raiz.webkitRequestFullscreen;
+      try { Promise.resolve(f && f.call(raiz, { navigationUI: 'hide' })).then(() => matchMedia('(pointer:coarse)').matches && screen.orientation?.lock?.('landscape')).catch(() => {}); } catch {}
+    }
+    if (!v) { try { screen.orientation?.unlock?.(); } catch {} if (activo()) (doc.exitFullscreen || doc.webkitExitFullscreen).call(doc)?.catch?.(() => {}); }
+  }
+  salir.onclick = () => poner(false);
+  doc.addEventListener('fullscreenchange', cambio); doc.addEventListener('webkitfullscreenchange', cambio); addEventListener('hashchange', fuera);
+  window.ondasLleno = poner; // lo usa el propio juego al empezar el partido
+  return poner;
+}
 const JUEGOS = [
   { id: 'alba', titulo: 'Fragmentos del Alba', src: '/juegos/alba/index.html', emoji: '🌅', logo: '/juegos/alba/logo.svg',
     desc: 'Aventura de rol con ciudad viva, vecinos que conversan y te recuerdan gracias a la IA, combates laterales, guardias y calabozos.' },
@@ -770,7 +791,9 @@ views.juegos = async (view, q, id) => {
       <button class="btn btn-sm" id="game-full">${icon('expand', 'sm')} Pantalla completa</button></div>
     <div class="game-frame card"><iframe id="game-if" src="${esc(j.src)}" title="${esc(j.titulo)}" allow="fullscreen; autoplay; clipboard-write; microphone; camera; gamepad" allowfullscreen></iframe></div>
     <p class="muted small" style="margin:10px 4px">${esc(j.nota || 'Las conversaciones con los personajes usan IA a través del servidor de Ondas: tus claves no quedan expuestas en la página.')}</p>`;
-  $('#game-full').onclick = () => { const f = $('#game-if'); (f.requestFullscreen || f.webkitRequestFullscreen)?.call(f); };
+  const lleno = pantallaJuego($('.game-frame', view)); $('#game-full').onclick = () => lleno(true);
+  // En el celular el fútbol se abre directamente a toda la pantalla y apaisado.
+  if (j.id === 'futbol' && matchMedia('(pointer:coarse)').matches) lleno(true, false);
   $('#game-if').focus();
 };
 
