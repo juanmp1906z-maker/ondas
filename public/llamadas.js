@@ -17,6 +17,27 @@ const Llamadas = {
     return api('POST', '/api/rtc/signal', { to, type, data, callId: this.llamada?.id, video: this.llamada?.video, ...extra });
   },
 
+  // ---------- retos de Mundial Ondas ----------
+  // Si el juego ya está abierto en esta pestaña, él mismo muestra la invitación.
+  reto(ev) {
+    const k = ev.data?.k, viejo = $('#reto');
+    if (k === 'cancela' && viejo?.dataset.id === ev.callId) return viejo.remove();
+    if (k !== 'invita' || viejo || this.llamada || location.hash.startsWith('#/juegos/futbol')) return;
+    const el = document.createElement('div'); el.id = 'reto'; el.className = 'card'; el.dataset.id = ev.callId;
+    el.style.cssText = 'position:fixed;right:16px;bottom:84px;z-index:200;padding:16px;width:min(330px,calc(100vw - 32px));box-shadow:0 12px 40px rgba(0,0,0,.35)';
+    el.innerHTML = `<div class="name">⚽ ${esc(ev.from.name)} te reta</div><p class="muted small" style="margin:6px 0 12px">Partido en línea de Mundial Ondas, con llamada si quieres.</p>
+      <div class="row"><button class="btn btn-primary btn-sm" data-r="si">Jugar</button><button class="btn btn-ghost btn-sm" data-r="no">Ahora no</button></div>`;
+    const fin = setTimeout(() => el.remove(), 42000);
+    el.onclick = e => {
+      const r = e.target.closest('[data-r]')?.dataset.r; if (!r) return;
+      clearTimeout(fin); el.remove();
+      if (r === 'no') return api('POST', '/api/rtc/signal', { to: ev.from.id, type: 'juego', callId: ev.callId, data: { k: 'rechaza' } }).catch(() => {});
+      sessionStorage.mo_invita = JSON.stringify({ id: ev.callId, con: ev.from, datos: ev.data, t: Date.now() });
+      location.hash = '#/juegos/futbol';
+    };
+    document.body.append(el);
+  },
+
   // ---------- iniciar ----------
   async iniciar(usuario, video) {
     if (this.llamada) return toast('Ya estás en una llamada', 'error');
@@ -52,6 +73,7 @@ const Llamadas = {
   // ---------- señales recibidas ----------
   async alRecibir(ev) {
     const { type, from } = ev;
+    if (type === 'juego') return this.reto(ev);
     if (type === 'offer') {
       if (this.llamada) { api('POST', '/api/rtc/signal', { to: from.id, type: 'busy', callId: ev.callId }).catch(() => {}); return; }
       this.llamada = { id: ev.callId, con: from, video: ev.video, saliente: false, estado: 'entrante', oferta: ev.data, inicio: 0 };

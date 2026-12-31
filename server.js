@@ -1102,17 +1102,17 @@ route('GET', '/api/rtc/events', async ({ req, user, res }) => {
   req.on('close', () => { clearInterval(latido); const s = rtcClientes.get(user.id); if (s) { s.delete(res); if (!s.size) rtcClientes.delete(user.id); } });
 });
 route('POST', '/api/rtc/signal', async ({ user, body, res }) => {
-  const to = Number(body.to), type = String(body.type || '');
-  if (!['offer', 'answer', 'ice', 'hangup', 'reject', 'busy', 'ringing'].includes(type)) throw new HttpError(400, 'Señal no válida');
+  const to = Number(body.to), type = String(body.type || ''), reto = type === 'juego' && body.data?.k === 'invita';
+  if (!['offer', 'answer', 'ice', 'hangup', 'reject', 'busy', 'ringing', 'juego'].includes(type)) throw new HttpError(400, 'Señal no válida');
   if (!to || to === user.id) throw new HttpError(400, 'Destino no válido');
-  if (type === 'offer') {
+  if (type === 'offer' || reto) {
     juegoLimit(user.id, 'llamadas', 10);
     if (!(await sonContactos(user.id, to))) throw new HttpError(403, 'Solo puedes llamar a tus contactos (personas que sigues, que te siguen o con quienes conversaste)');
   }
   if (JSON.stringify(body.data || '').length > 20000) throw new HttpError(413, 'Señal demasiado grande');
   const n = rtcEnviar(to, { type, callId: String(body.callId || '').slice(0, 40), video: !!body.video, data: body.data ?? null,
     from: { id: user.id, username: user.username, name: user.name, avatar: user.avatar } });
-  if (!n && type === 'offer') throw new HttpError(409, 'Esta persona no está conectada a Ondas en este momento');
+  if (!n && (type === 'offer' || reto)) throw new HttpError(409, 'Esta persona no está conectada a Ondas en este momento');
   send(res, 200, { delivered: n });
 });
 route('GET', '/api/rtc/online', async ({ query, res }) => {

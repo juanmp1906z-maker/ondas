@@ -748,6 +748,9 @@ views.settings = async view => {
 const JUEGOS = [
   { id: 'alba', titulo: 'Fragmentos del Alba', src: '/juegos/alba/index.html', emoji: '🌅', logo: '/juegos/alba/logo.svg',
     desc: 'Aventura de rol con ciudad viva, vecinos que conversan y te recuerdan gracias a la IA, combates laterales, guardias y calabozos.' },
+  { id: 'futbol', titulo: 'Mundial Ondas', src: '/juegos/futbol/index.html', emoji: '⚽', logo: '/juegos/futbol/logo.svg',
+    desc: 'Fútbol en 3D con 44 selecciones: partido rápido, copa, penales y duelos en línea con llamada contra tus contactos.',
+    nota: 'En línea, el partido y la llamada viajan directo entre los dos navegadores. Los futbolistas son inventados.' },
 ];
 views.juegos = async (view, q, id) => {
   const j = JUEGOS.find(x => x.id === id);
@@ -765,8 +768,8 @@ views.juegos = async (view, q, id) => {
   }
   view.innerHTML = `<div class="page-head"><a class="icon-btn" href="#/juegos" aria-label="Volver">${icon('back')}</a><h1 class="ellipsis">${esc(j.titulo)}</h1><span class="spacer"></span>
       <button class="btn btn-sm" id="game-full">${icon('expand', 'sm')} Pantalla completa</button></div>
-    <div class="game-frame card"><iframe id="game-if" src="${esc(j.src)}" title="${esc(j.titulo)}" allow="fullscreen; autoplay; clipboard-write" allowfullscreen></iframe></div>
-    <p class="muted small" style="margin:10px 4px">Las conversaciones con los personajes usan IA a través del servidor de Ondas: tus claves no quedan expuestas en la página.</p>`;
+    <div class="game-frame card"><iframe id="game-if" src="${esc(j.src)}" title="${esc(j.titulo)}" allow="fullscreen; autoplay; clipboard-write; microphone; camera; gamepad" allowfullscreen></iframe></div>
+    <p class="muted small" style="margin:10px 4px">${esc(j.nota || 'Las conversaciones con los personajes usan IA a través del servidor de Ondas: tus claves no quedan expuestas en la página.')}</p>`;
   $('#game-full').onclick = () => { const f = $('#game-if'); (f.requestFullscreen || f.webkitRequestFullscreen)?.call(f); };
   $('#game-if').focus();
 };
