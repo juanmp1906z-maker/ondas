@@ -1,4 +1,6 @@
 /* Mundial Ondas · selecciones. Los jugadores son inventados: ningún nombre corresponde a un futbolista real. */
+import { PLANTILLAS } from './jugadores.js';
+import { CLAVES, GRUPOS, GRUPOS_P, mediaEn, grupo, virtudes } from './atributos.js';
 const TAU = Math.PI * 2;
 /* ---------- banderas dibujadas (Windows no muestra las banderas emoji) ---------- */
 const H = (...c) => g => { const t = c.reduce((s, x) => s + (x[1] || 1), 0); let y = 0; for (const x of c) { const h = 40 * (x[1] || 1) / t; g.fillStyle = x[0]; g.fillRect(0, y, 60, h + .5); y += h; } };
@@ -79,15 +81,17 @@ const T = [
   ['KOR', 'Corea del Sur', [83, 79, 79], Y(rec('#fff', 0, 0, 60, 40), cir('#cd2e3a', 30, 20, 9), g => { g.save(); g.translate(30, 20); g.rotate(.55); g.fillStyle = '#0047a0'; g.beginPath(); g.arc(0, 0, 9, 0, Math.PI); g.fill(); cir('#cd2e3a', -4.5, 0, 4.5)(g); cir('#0047a0', 4.5, 0, 4.5)(g); g.restore(); }, lin('#111', 1.4, 9, 11, 14, 5, 11.5, 13, 16.5, 7, 46, 5, 51, 11, 43.5, 7, 48.5, 13, 9, 29, 14, 35, 11.5, 27, 16.5, 33, 46, 35, 51, 29, 43.5, 33, 48.5, 27)), ['#dd2f40', '#1a1d26', '#1a1d26', '#dd2f40', 'liso'], ['#1a1d26', '#dd2f40', '#1a1d26', '#1a1d26', 'liso'], 'cor', [.1, .3]],
   ['AUS', 'Australia', [76, 76, 78], Y(rec('#00247d', 0, 0, 60, 40), lin('#fff', 3.6, 0, 0, 30, 20, 0, 20, 30, 0), rec('#fff', 12, 0, 6, 20), rec('#fff', 0, 7, 30, 6), rec('#cf142b', 13.4, 0, 3.2, 20), rec('#cf142b', 0, 8.4, 30, 3.2), est('#fff', 15, 30, 5), est('#fff', 45, 7, 2.6), est('#fff', 45, 33, 2.8), est('#fff', 38, 18, 2.6), est('#fff', 52, 15, 2.6)), ['#f7c325', '#13683f', '#13683f', '#ffffff', 'liso'], ['#12343a', '#f7c325', '#12343a', '#12343a', 'liso'], 'ang', [.05, .6]],
 ];
-const az = s => () => { s |= 0; s = s + 0x6D2B79F5 | 0; let t = Math.imul(s ^ s >>> 15, 1 | s); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
-const FORM = ['4-3-3', '4-4-2', '4-2-3-1', '3-5-2', '5-3-2'];
+/* cada jugador sale de la base de datos: datos personales, 31 cualidades (a), media en su puesto, estilo y virtudes */
+const lee = (f, t, k) => { const a = {}; CLAVES.forEach((c, i) => a[c] = +f[13].substr(i * 2, 2)); const [no, ap, dor, pos, est, edad, cm, kg, pie, pm, fil, piel, pelo] = f, g = pos === 'POR' ? GRUPOS_P : GRUPOS; return { id: t + dor, eq: t, no, nombre: ap, completo: no + ' ' + ap, dor, pos, est, edad, cm, kg, pie, pm, fil, piel, pelo, alto: cm / 183, asia: PLANTILLAS[t].asia, a, media: mediaEn(a, pos), seis: Object.fromEntries(Object.entries(g).map(([q, v]) => [q, grupo(a, v[1])])), virt: virtudes(a) }; };
+const VEC = { POR: ['POR'], LI: ['LI', 'LD', 'DFC', 'MI'], LD: ['LD', 'LI', 'DFC', 'MD'], DFC: ['DFC', 'MCD', 'LD', 'LI'], MCD: ['MCD', 'MC', 'DFC'], MC: ['MC', 'MCD', 'MCO'], MCO: ['MCO', 'MC', 'DC', 'EI', 'ED'], MI: ['MI', 'EI', 'MD', 'LI'], MD: ['MD', 'ED', 'MI', 'LD'], EI: ['EI', 'MI', 'ED', 'DC'], ED: ['ED', 'MD', 'EI', 'DC'], DC: ['DC', 'MCO', 'EI', 'ED'] };
+/* qué tan bien rinde en un puesto que no es el suyo */
+export const rinde = (j, p) => { const k = (VEC[p] || []).indexOf(j.pos); if (j.pos === p) return j.media; if (j.pos === 'POR' || p === 'POR') return Math.min(25, mediaEn(j.a, p)); return Math.round(mediaEn(j.a, p) - (k < 0 ? 8 : k)); };
 export const EQUIPOS = T.map((t, i) => {
-  const r = az(i * 7919 + 13), ap = Z[t[6]].split(' ').sort(() => r() - .5), [a, m, d] = t[2];
-  return {
-    i, cod: t[0], nombre: t[1], atq: a, med: m, def: d, media: Math.round((a + m + d) / 3), bandera: t[3], local: t[4], visita: t[5], forma: FORM[a > d + 2 ? 0 : d > a + 2 ? 4 : i % 4],
-    jug: Array.from({ length: 11 }, (_, k) => ({ nombre: ap[k].replace('_', ' '), piel: t[7][0] + (t[7][1] - t[7][0]) * r(), pelo: r(), corte: r() * 5 | 0, alto: .95 + r() * .1 + (k === 0 || k === 2 || k === 3 ? .03 : 0) })),
-  };
+  const [a, m, d] = t[2], P = PLANTILLAS[t[0]]; P.asia = t[6] === 'asi' || t[6] === 'cor'; const l = P.jug.map((f, k) => lee(f, t[0], k));
+  return { i, cod: t[0], nombre: t[1], atq: a, med: m, def: d, media: Math.round((a + m + d) / 3), bandera: t[3], local: t[4], visita: t[5], forma: P.forma, jug: l.slice(0, 11), banca: l.slice(11) };
 });
+/* la alineación que guardó la persona (orden de dorsales), solo para partidos en este dispositivo */
+export function alinea(e, orden) { const l = [...e.jug, ...e.banca]; if (!Array.isArray(orden) || orden.length !== 18 || new Set(orden).size !== 18) return e; const n = orden.map(d => l.find(j => j.dor === d)); return n.every(Boolean) && n[0].pos === 'POR' ? { ...e, jug: n.slice(0, 11), banca: n.slice(11) } : e; }
 export const porCod = c => EQUIPOS.find(e => e.cod === c) || EQUIPOS[0];
 export function pintaBandera(cv, e) { const g = cv.getContext('2d'); g.setTransform(cv.width / 60, 0, 0, cv.height / 40, 0, 0); e.bandera(g); const s = g.createLinearGradient(0, 0, 60, 40); s.addColorStop(0, 'rgba(255,255,255,.2)'); s.addColorStop(.5, 'rgba(255,255,255,0)'); s.addColorStop(1, 'rgba(0,0,0,.18)'); g.fillStyle = s; g.fillRect(0, 0, 60, 40); return cv; }
 const rgb = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
