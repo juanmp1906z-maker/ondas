@@ -751,10 +751,24 @@ function pantallaJuego(marco) {
   const doc = document, raiz = doc.documentElement, activo = () => doc.fullscreenElement || doc.webkitFullscreenElement;
   let on = false, pedida = false;
   const salir = doc.createElement('button'); salir.className = 'game-exit'; salir.type = 'button'; salir.setAttribute('aria-label', 'Salir de pantalla completa'); salir.textContent = '✕'; marco.append(salir);
-  const cambio = () => { if (activo()) pedida = true; else if (pedida) { pedida = false; poner(false); } };
-  const fuera = () => { poner(false); doc.removeEventListener('fullscreenchange', cambio); doc.removeEventListener('webkitfullscreenchange', cambio); removeEventListener('hashchange', fuera); if (window.ondasLleno === poner) delete window.ondasLleno; };
+  // El marco mide siempre lo que de verdad se ve: la ventana menos lo que tenga encima (cabecera) y debajo (menú del celular, reproductor).
+  // Se recalcula al girar, al aparecer o esconderse la barra del navegador, al cambiar de tamaño la ventana y si la página se mueve.
+  let previo = '';
+  const ajusta = () => {
+    if (!marco.isConnected) return; const vv = window.visualViewport, z = vv && vv.scale > 1.01, W = Math.round(vv && !z ? vv.width : innerWidth), H = Math.round(vv && !z ? vv.height : innerHeight), s = marco.style; let c;
+    if (on) { const gira = H > W && matchMedia('(pointer:coarse)').matches; c = [gira ? H : W, gira ? W : H, gira ? W : 0]; }
+    else { let abajo = 0; for (const q of ['.mobile-bar', '#player-bar']) { const e = doc.querySelector(q); if (!e) continue; const r = e.getBoundingClientRect(), st = getComputedStyle(e); if (st.position === 'fixed' && st.display !== 'none' && st.visibility !== 'hidden' && r.height && r.top > H / 2 && r.top < H) abajo = Math.max(abajo, H - r.top); }
+      const arriba = marco.getBoundingClientRect().top + scrollY; c = [0, Math.max(240, Math.min(Math.floor(H - arriba - abajo - 10), Math.round(marco.clientWidth / (W > 860 ? 1.4 : .6)))), 0]; }
+    const k = on + c.join(); if (k === previo) return; previo = k;
+    s.width = on ? c[0] + 'px' : ''; s.height = c[1] + 'px'; s.left = on ? c[2] + 'px' : '';
+  };
+  const pronto = () => { ajusta(); [80, 350, 900].forEach(t => setTimeout(ajusta, t)); };
+  for (const e of ['resize', 'orientationchange', 'pageshow']) addEventListener(e, pronto); window.visualViewport?.addEventListener('resize', ajusta);
+  const mira = new ResizeObserver(ajusta); mira.observe(doc.body); mira.observe(raiz); const reloj = setInterval(ajusta, 700);
+  const cambio = () => { pronto(); if (activo()) pedida = true; else if (pedida) { pedida = false; poner(false); } };
+  const fuera = () => { poner(false); doc.removeEventListener('fullscreenchange', cambio); doc.removeEventListener('webkitfullscreenchange', cambio); removeEventListener('hashchange', fuera); for (const e of ['resize', 'orientationchange', 'pageshow']) removeEventListener(e, pronto); window.visualViewport?.removeEventListener('resize', ajusta); mira.disconnect(); clearInterval(reloj); if (window.ondasLleno === poner) delete window.ondasLleno; };
   function poner(v, api = true) {
-    if (v !== on) { on = v; marco.classList.toggle('lleno', v); raiz.classList.toggle('juego-lleno', v); }
+    if (v !== on) { on = v; marco.classList.toggle('lleno', v); raiz.classList.toggle('juego-lleno', v); pronto(); }
     if (v && api && !activo()) {
       const f = raiz.requestFullscreen || raiz.webkitRequestFullscreen;
       try { Promise.resolve(f && f.call(raiz, { navigationUI: 'hide' })).then(() => matchMedia('(pointer:coarse)').matches && screen.orientation?.lock?.('landscape')).catch(() => {}); } catch {}
@@ -763,6 +777,7 @@ function pantallaJuego(marco) {
   }
   salir.onclick = () => poner(false);
   doc.addEventListener('fullscreenchange', cambio); doc.addEventListener('webkitfullscreenchange', cambio); addEventListener('hashchange', fuera);
+  pronto();
   window.ondasLleno = poner; // lo usa el propio juego al empezar el partido
   return poner;
 }
@@ -791,6 +806,7 @@ views.juegos = async (view, q, id) => {
       <button class="btn btn-sm" id="game-full">${icon('expand', 'sm')} Pantalla completa</button></div>
     <div class="game-frame card"><iframe id="game-if" src="${esc(j.src)}" title="${esc(j.titulo)}" allow="fullscreen; autoplay; clipboard-write; microphone; camera; gamepad" allowfullscreen></iframe></div>
     <p class="muted small" style="margin:10px 4px">${esc(j.nota || 'Las conversaciones con los personajes usan IA a través del servidor de Ondas: tus claves no quedan expuestas en la página.')}</p>`;
+  document.body.classList.add('ancho'); // el juego usa todo el ancho, sin la columna derecha
   const lleno = pantallaJuego($('.game-frame', view)); $('#game-full').onclick = () => lleno(true);
   // En el celular el fútbol se abre directamente a toda la pantalla y apaisado.
   if (j.id === 'futbol' && matchMedia('(pointer:coarse)').matches) lleno(true, false);

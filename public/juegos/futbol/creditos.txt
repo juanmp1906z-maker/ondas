@@ -17,6 +17,7 @@ Jugadores (cuerpos, caras, peinados, uniforme base y calzado): Microsoft Rocketb
 Movimiento: The data used in this project was obtained from mocap.cs.cmu.edu.
   The database was created with funding from NSF EIA-0196217.
   Conversión a BVH: Bruce Hahne (cgspeed).
+  La carrera rápida (carrera.js) es un ciclo propio, calculado para cada velocidad; no procede de captura.
 Letra: Barlow Condensed, The Barlow Project Authors (SIL Open Font License 1.1).
   https://github.com/jpt/barlow
 Césped: ambientCG, Grass004 (CC0). https://ambientcg.com

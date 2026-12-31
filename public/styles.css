@@ -540,9 +540,10 @@ body.has-player #ia-fab { bottom: 104px; }
 .game-cover { height: 150px; display: grid; place-items: center; font-size: 64px; background: linear-gradient(135deg, #161a33, #f2b868); }
 .game-cover.has-logo { background: radial-gradient(120% 90% at 25% 60%, #3a2a3d 0%, #161a33 55%, #0d1020 100%); padding: 10px 14px; }
 .game-cover.has-logo svg { width: 100%; height: 100%; }
-.game-frame { overflow: hidden; background: #000; aspect-ratio: 16 / 10; max-height: calc(100vh - 140px); }
+.game-frame { overflow: hidden; background: #000; height: calc(100vh - 190px); height: calc(100dvh - 190px); }
 .game-frame iframe { width: 100%; height: 100%; border: 0; display: block; }
 .game-exit { display: none; }
+body:has(.game-frame) .fab, body:has(.game-frame) #ia-fab { display: none; }
 /* juego a toda la ventana; con el teléfono en vertical se gira para que siempre quede apaisado */
 html.juego-lleno, html.juego-lleno body { overflow: hidden; overscroll-behavior: none; }
 .game-frame.lleno { position: fixed; top: 0; left: 0; width: 100vw; height: 100vh; width: 100dvw; height: 100dvh; max-width: none; max-height: none; aspect-ratio: auto; margin: 0; border: 0; border-radius: 0; z-index: 2147483000; background: #000; }
@@ -551,7 +552,7 @@ html.juego-lleno, html.juego-lleno body { overflow: hidden; overscroll-behavior:
   .game-frame.lleno { width: 100vh; height: 100vw; width: 100dvh; height: 100dvw; left: 100vw; left: 100dvw; transform: rotate(90deg); transform-origin: 0 0; }
 }
 @media (max-width: 860px) {
-  .game-frame { aspect-ratio: auto; height: calc(100vh - 200px); }
+  .game-frame { height: calc(100vh - 200px); height: calc(100dvh - 200px); }
   #player-bar { bottom: calc(58px + env(safe-area-inset-bottom)); grid-template-columns: minmax(0, 1fr) auto; padding: 8px 12px; gap: 8px; }
   .pl-right, .pl-progress { display: none; }
   .pl-center { flex-direction: row; }
