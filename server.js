@@ -1183,7 +1183,7 @@ function unirRelevo(ws, clave, yo, con) {
 setInterval(() => { for (const s of salas.values()) for (const w of s.values()) { if (!w.vivo) { w.terminate(); continue; } w.vivo = false; try { w.ping(); } catch {} } }, 15e3).unref();
 // Repetidor cercano propio (carpeta repetidor/, en Cloudflare): hace lo mismo que el relevo de arriba, pero más cerca de los jugadores.
 // Ondas decide quién entra: firma un pase de un minuto para una sola sala, sin decir quiénes son. La llave se estrena en cada arranque y no sale de aquí.
-const RELEVO_URL = (process.env.RELEVO_URL ?? (process.env.RENDER ? 'wss://ondas-repetidor.ondas-juegos.workers.dev' : '')).replace(/\/+$/, ''), llavePase = crypto.generateKeyPairSync('ed25519'), paseX = llavePase.publicKey.export({ format: 'jwk' }).x, paseKid = paseX.slice(0, 12);
+const RELEVO_URL = (process.env.RELEVO_URL ?? (process.env.RENDER ? 'wss://ondas-entrada.pages.dev' : '')).replace(/\/+$/, ''), llavePase = crypto.generateKeyPairSync('ed25519'), paseX = llavePase.publicKey.export({ format: 'jwk' }).x, paseKid = paseX.slice(0, 12);
 route('GET', '/api/rtc/llave', async ({ res }) => send(res, 200, { kid: paseKid, x: paseX }), { auth: false });
 route('GET', '/api/rtc/pase', async ({ user, query, res }) => {
   const con = Number(query.get('con')), id = query.get('id') || ''; res.setHeader('Cache-Control', 'no-store');

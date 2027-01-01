@@ -1,0 +1,8 @@
+# Entrada cercana del repetidor. Para publicarla: npx wrangler pages deploy --branch main (desde esta carpeta)
+name = "ondas-entrada"
+compatibility_date = "2026-10-01"
+pages_build_output_dir = "publico"
+
+[[services]]
+binding = "REPETIDOR"
+service = "ondas-repetidor"
