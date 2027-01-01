@@ -179,6 +179,40 @@ CREATE TABLE IF NOT EXISTS quiz_attempts (
   detail TEXT,
   created_at INTEGER NOT NULL
 );
+CREATE TABLE IF NOT EXISTS futbol_division (
+  user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+  puntos INTEGER NOT NULL,
+  mejor INTEGER NOT NULL,
+  pj INTEGER NOT NULL DEFAULT 0,
+  pg INTEGER NOT NULL DEFAULT 0,
+  pe INTEGER NOT NULL DEFAULT 0,
+  pp INTEGER NOT NULL DEFAULT 0,
+  racha INTEGER NOT NULL DEFAULT 0,
+  racha_max INTEGER NOT NULL DEFAULT 0,
+  updated_at INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS futbol_partidos (
+  id TEXT PRIMARY KEY,
+  a INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  b INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  inicio INTEGER NOT NULL,
+  a_abre INTEGER NOT NULL DEFAULT 0,
+  b_abre INTEGER NOT NULL DEFAULT 0,
+  a_dice TEXT,
+  b_dice TEXT,
+  a_hora INTEGER,
+  b_hora INTEGER,
+  a_fuera INTEGER NOT NULL DEFAULT 0,
+  b_fuera INTEGER NOT NULL DEFAULT 0,
+  fin TEXT,
+  r INTEGER,
+  a_antes INTEGER,
+  b_antes INTEGER,
+  a_mas INTEGER,
+  b_mas INTEGER
+);
+CREATE INDEX IF NOT EXISTS idx_futbol_a ON futbol_partidos(a, fin);
+CREATE INDEX IF NOT EXISTS idx_futbol_b ON futbol_partidos(b, fin);
 CREATE INDEX IF NOT EXISTS idx_attempts_user ON quiz_attempts(user_id, id);
 CREATE INDEX IF NOT EXISTS idx_posts_user ON posts(user_id, id);
 CREATE INDEX IF NOT EXISTS idx_comments_post ON comments(post_id);
@@ -1222,6 +1256,73 @@ route('GET', '/api/rtc/online', async ({ query, res }) => {
   send(res, 200, { online: ids.filter(id => rtcClientes.has(id)) });
 });
 
+// ---------- Mundial Ondas: divisiones en línea ----------
+// Cada aparato cuenta por su lado cómo acabó el partido; los puntos solo se mueven cuando lo dicho por los dos coincide (o uno se fue). Las reglas están en lib/divisiones.js.
+const DIV = require('./lib/divisiones.js');
+const fichaDiv = f => { const p = f ? f.puntos : DIV.INICIO; return { puntos: p, div: DIV.division(p), mejor: f ? f.mejor : p, pj: f?.pj || 0, pg: f?.pg || 0, pe: f?.pe || 0, pp: f?.pp || 0, racha: f?.racha || 0, racha_max: f?.racha_max || 0 }; };
+const puntosDe = async ids => new Map((await db.prepare(`SELECT * FROM futbol_division WHERE user_id IN (${ids.map(() => '?').join()})`).all(...ids)).map(f => [f.user_id, f]));
+const partidoDiv = id => db.prepare('SELECT * FROM futbol_partidos WHERE id = ?').get(id);
+// Si ya se puede decidir, apunta el resultado y mueve los puntos. Va todo en una sola operación y solo la primera vez: aunque los dos avisos lleguen a la vez, no se suma doble.
+async function cierraPartido(p) {
+  const v = p.fin ? null : DIV.veredicto(p, now()); if (!v) return p;
+  const t = now(), m = await puntosDe([p.a, p.b]), pa = fichaDiv(m.get(p.a)).puntos, pb = fichaDiv(m.get(p.b)).puntos, abierto = '(SELECT fin FROM futbol_partidos WHERE id = ?) IS NULL', l = [], mas = {};
+  for (const [k, u, mio, suyo, r] of [['a', p.a, pa, pb, v.r], ['b', p.b, pb, pa, v.r === null ? null : -v.r]]) {
+    const cuenta = r !== null && !(v.pronto && r > 0), n = mas[k] = cuenta ? DIV.cambio(mio, suyo, r) : 0; if (!cuenta) continue;
+    l.push({ sql: 'INSERT OR IGNORE INTO futbol_division (user_id, puntos, mejor, updated_at) VALUES (?, ?, ?, ?)', args: [u, DIV.INICIO, DIV.INICIO, t] });
+    l.push({ sql: `UPDATE futbol_division SET puntos = MAX(0, puntos + ?), mejor = MAX(mejor, puntos + ?), pj = pj + 1, pg = pg + ?, pe = pe + ?, pp = pp + ?,
+      racha = CASE WHEN ? THEN racha + 1 ELSE 0 END, racha_max = MAX(racha_max, CASE WHEN ? THEN racha + 1 ELSE 0 END), updated_at = ? WHERE user_id = ? AND ${abierto}`,
+      args: [n, n, +(r > 0), +(r === 0), +(r < 0), +(r > 0), +(r > 0), t, u, p.id] });
+  }
+  l.push({ sql: 'UPDATE futbol_partidos SET fin = ?, r = ?, a_antes = ?, b_antes = ?, a_mas = ?, b_mas = ? WHERE id = ? AND fin IS NULL', args: [v.motivo + (v.pronto ? ':pronto' : ''), v.r, pa, pb, mas.a, mas.b, p.id] });
+  await client.batch(l, 'write');
+  return partidoDiv(p.id);
+}
+// Lo que ve cada uno de su partido: si ya contó, cuántos puntos fueron; si no, a quién se espera.
+function verPartido(p, k) {
+  const o = k === 'a' ? 'b' : 'a'; if (!p.fin) return { cerrado: false, dije: !!p[k + '_dice'], dijo: !!p[o + '_dice'] };
+  const [motivo, pronto] = p.fin.split(':'), antes = p[k + '_antes'], ahora = antes + p[k + '_mas'];
+  return { cerrado: true, motivo, pronto: !!pronto, r: p.r === null ? null : p.r * (k === 'a' ? 1 : -1) || 0, mas: p[k + '_mas'], antes, ahora, div0: DIV.division(antes), div: DIV.division(ahora) };
+}
+function datosPartido(user, q) {
+  const con = Number(q.con), np = Number(q.np), sala = String(q.sala || '');
+  if (!Number.isInteger(con) || con < 1 || con === user.id || !/^[a-z0-9]{6,40}$/.test(sala) || !Number.isInteger(np) || np < 1 || np > 9999) throw new HttpError(400, 'Partido no válido');
+  const a = Math.min(user.id, con), b = Math.max(user.id, con); return { a, b, con, k: user.id === a ? 'a' : 'b', id: `${a}-${b}:${sala}:${np}` };
+}
+route('POST', '/api/futbol/partido', async ({ user, body, res }) => {
+  juegoLimit(user.id, 'futbol', 90);
+  const { a, b, con, k, id } = datosPartido(user, body), que = String(body.que || ''), t = now();
+  if (!['abre', 'final', 'abandono', 'caida', 'fuera', 'vuelve'].includes(que)) throw new HttpError(400, 'Aviso no válido');
+  let dice = null, fuera = 0;
+  if (que === 'final') { const g = [body.mios, body.suyos].map(Number); if (!g.every(x => Number.isInteger(x) && x >= 0 && x < 100)) throw new HttpError(400, 'Marcador no válido'); if (k === 'b') g.reverse(); dice = g.join('-'); }
+  else if (que === 'abandono' || que === 'caida') dice = que;
+  else if (que !== 'abre') { fuera = Number(body.n); if (!Number.isInteger(fuera) || fuera < 1 || fuera > 99999 || (fuera & 1) !== +(que === 'fuera')) throw new HttpError(400, 'Aviso no válido'); }
+  if (!(await partidoDiv(id))) {
+    if (!(await sonContactos(user.id, con))) throw new HttpError(403, 'Solo puedes jugar con tus contactos');
+    await db.prepare('INSERT OR IGNORE INTO futbol_partidos (id, a, b, inicio) VALUES (?, ?, ?, ?)').run(id, a, b, t);
+  }
+  // Lo primero que dice cada uno es lo que vale: luego no se puede cambiar. Los avisos de salir y volver van numerados, porque pueden llegar desordenados.
+  await db.prepare(`UPDATE futbol_partidos SET ${k}_abre = 1, ${k}_hora = CASE WHEN ${k}_dice IS NULL AND ? IS NOT NULL THEN ? ELSE ${k}_hora END, ${k}_dice = COALESCE(${k}_dice, ?), ${k}_fuera = MAX(${k}_fuera, ?) WHERE id = ? AND fin IS NULL`).run(dice, t, dice, fuera, id);
+  send(res, 200, verPartido(await cierraPartido(await partidoDiv(id)), k));
+});
+route('GET', '/api/futbol/partido', async ({ user, query, res }) => {
+  juegoLimit(user.id, 'futbol', 90);
+  const { k, id } = datosPartido(user, Object.fromEntries(query)), p = await partidoDiv(id); if (!p) throw new HttpError(404, 'Ese partido no existe');
+  send(res, 200, verPartido(await cierraPartido(p), k));
+});
+route('GET', '/api/futbol/division', async ({ user, query, res }) => {
+  const ids = [...new Set(String(query.get('ids') || '').split(',').map(Number).filter(n => Number.isInteger(n) && n > 0))].slice(0, 100);
+  // un partido que se quedó a medias puede poder cerrarse ya
+  for (const p of await db.prepare('SELECT * FROM futbol_partidos WHERE (a = ? OR b = ?) AND fin IS NULL ORDER BY inicio DESC LIMIT 5').all(user.id, user.id)) await cierraPartido(p);
+  const m = await puntosDe([user.id, ...ids]);
+  send(res, 200, { divisiones: DIV.DIVISIONES, yo: fichaDiv(m.get(user.id)), otros: Object.fromEntries(ids.map(i => [i, fichaDiv(m.get(i))])) });
+});
+route('GET', '/api/futbol/tabla', async ({ user, res }) => {
+  const l = await db.prepare('SELECT d.*, u.username, u.name, u.avatar FROM futbol_division d JOIN users u ON u.id = d.user_id WHERE d.pj > 0 ORDER BY d.puntos DESC, d.pg DESC, d.pj, d.updated_at LIMIT 30').all();
+  const f = (await puntosDe([user.id])).get(user.id), i = l.findIndex(x => x.user_id === user.id);
+  const puesto = i >= 0 ? i + 1 : f?.pj ? 1 + (await db.prepare('SELECT COUNT(*) AS n FROM futbol_division WHERE pj > 0 AND puntos > ?').get(f.puntos)).n : 0;
+  send(res, 200, { divisiones: DIV.DIVISIONES, yo: fichaDiv(f), puesto, tabla: l.map(x => ({ id: x.user_id, username: x.username, name: x.name, avatar: x.avatar, ...fichaDiv(x) })) });
+});
+
 // ---------- Cuenta oficial ONDAS: noticias automáticas con IA ----------
 const BOT_USER = 'ondas';
 const BOT_INTERVALO = Math.max(1, Number(process.env.BOT_INTERVAL_MIN) || 2) * 60e3;
@@ -1452,6 +1553,7 @@ async function seed() {
     await sincronizarSecretos();
     await cuentaBot().catch(e => console.warn('No se pudo preparar la cuenta ONDAS:', e.message));
     await db.prepare('DELETE FROM sessions WHERE created_at < ?').run(now() - SESSION_DAYS * 86400e3);
+    await db.prepare('DELETE FROM futbol_partidos WHERE fin IS NULL AND inicio < ?').run(now() - 2 * 86400e3); // partidos que nunca se confirmaron
   } catch (e) {
     console.error('\n❌ No se pudo conectar con la base de datos:', e.message);
     console.error(IS_CLOUD ? '   Revisa TURSO_DATABASE_URL y TURSO_AUTH_TOKEN en el archivo .env\n' : '');
