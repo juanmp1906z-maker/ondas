@@ -3,12 +3,11 @@
    Así el codo siempre se dobla como un codo y los brazos no atraviesan la ropa. */
 import { ANIM } from './simulacion.js';
 const { sin, cos, max, min, abs, hypot, PI } = Math, cl = (v, a, b) => v < a ? a : v > b ? b : v, lp = (a, b, k) => a + (b - a) * k, ss = (a, b, x) => { x = cl((x - a) / (b - a), 0, 1); return x * x * (3 - 2 * x); };
-const HU = ['cad', 'esp', 'pec', 'cab', 'bi', 'ai', 'bd', 'ad', 'mi', 'ti', 'pi', 'md', 'td', 'pd'], IX = Object.fromEntries(HU.map((n, i) => [n, i]));
+import { HU, K } from './golpeo.js';
 /* jugadores en pantalla: para apoyar la mano en el rival o abrazar al compañero */
 export const MUNDO = { j: [] };
 /* ---------- estirada ----------
    Escrita hacia la derecha: «c» es el lado del salto (pierna que empuja y brazo de abajo) y «l» el otro. Cada momento tiene versión rasa y alta */
-const K = o => { const f = new Float32Array(42); for (const k in o) { const n = k.length > 2 ? k : k.replace(/c$/, 'd').replace(/l$/, 'i'), i = IX[n] * 3, v = o[k]; if (typeof v === 'number') f[i + 2] = v; else f.set(v, i); } return f; };
 const EST = [
   /* en guardia */ [K({ cad: [.03, 0, -.24], esp: -.14, mc: [-.2, 0, .74], tc: -1, pc: .3, ml: [.2, 0, .74], tl: -1, pl: .3, bc: [-.45, 0, .55], ac: .85, bl: [.45, 0, .55], al: .85, cab: .3 })],
   /* carga */ [K({ cad: [.46, 0, -.42], esp: [.1, 0, -.2], cab: [-.22, 0, .45], mc: [-.5, 0, .8], tc: -1.3, pc: .5, ml: [.22, 0, .35], tl: -.6, pl: .2, bc: [-.55, 0, .5], ac: .7, bl: [.3, 0, .35], al: 1.1 }), K({ cad: [.26, 0, -.34], esp: [.06, 0, -.16], cab: [-.1, 0, .5], mc: [-.32, 0, .95], tc: -1.45, pc: .5, ml: [.2, 0, .6], tl: -1.15, pl: .4, bc: [-.5, 0, -.25], ac: 1, bl: [.5, 0, -.2], al: 1.05 })],
@@ -32,6 +31,12 @@ export function accion(w, p, ta, t, sp, set, mano) {
   const an = p.an, i = w.i, quieto = 1 - ss(.25, .9, sp), v = p.fv === undefined ? w.fe : p.fv; /* codos hacia fuera */ const dos = (d, x, y, z, a, b, c) => { mano(0, d, x, y, z, a, b, c); mano(1, d, -x, y, z, -a, b, c); };
   const pies = (a = .1, f = .06) => { set('mi', a, 0, f); set('ti', 0, 0, -.14); set('pi', 0, 0, .08); set('md', -a, 0, -.02); set('td', 0, 0, -.08); set('pd', 0, 0, .08); };
   const salta = (T, v) => { const [h, g] = J2(t + i * .31, T, v), ai = h > 0 ? h / v : 0; set('mi', .1, 0, .12 + g * .55 - ai * .1); set('ti', 0, 0, -.2 - g * .95 - ai * .5); set('pi', 0, 0, .08 + g * .4 - ai * .5); set('md', -.1, 0, .05 + g * .55 + ai * .16); set('td', 0, 0, -.2 - g * .95 - ai * .75); set('pd', 0, 0, .12 + g * .4 - ai * .5); set('cad', 0, 0, -.1 * g); return .93 + h; };
+  if (an === ANIM.corta) { /* parada corta: el pie de ese lado sale de costado, la otra pierna empuja y las dos manos van juntas al balón; alto, con un saltito; raso, rodilla abajo */
+    const T = p.dT || .3, Y = p.dY ?? 1, h = p.dF || 0, s = h >= 0 ? 1 : -1, n = s > 0, m = min(1, abs(h) / .62), a = ss(0, T * .85, ta) * (1 - ss(T + .1, T + .5, ta)), lo = (1 - ss(.35, 1, Y)) * a, hi = ss(1.55, 2.1, Y) * a, b = m * a, g = 1 - .55 * ss(T + .12, T + .5, ta);
+    set('cad', s * .2 * b * (1 - hi), 0, -.24 * g - .28 * lo + .16 * hi); set('esp', s * .16 * b, 0, -.14 * g - .26 * lo + .1 * hi); set('pec', s * .06 * b, 0, .06 * hi); set('cab', -s * .2 * b, 0, .3 * g + .28 * lo);
+    set(n ? 'md' : 'mi', -s * (.2 + .5 * b), 0, .74 * g + .42 * lo - .5 * hi); set(n ? 'td' : 'ti', 0, 0, -1 * g - .55 * lo + .8 * hi); set(n ? 'pd' : 'pi', 0, 0, .3 * g - .5 * hi); set(n ? 'mi' : 'md', s * (.2 + .36 * b), 0, .74 * g - .42 * b + .05 * lo - .3 * hi); set(n ? 'ti' : 'td', 0, 0, -1 * g + .55 * b - 1.05 * lo + .5 * hi); set(n ? 'pi' : 'pd', 0, 0, .3 * g - .2 * b - .5 * lo - .4 * hi);
+    set('bi', .45, 0, .55 + a * .4); set('bd', -.45, 0, .55 + a * .4); set('ai', 0, 0, .85); set('ad', 0, 0, .85); if (a > .04) for (const k of [0, 1]) mano(k, 'cuerpo', -h * a * .95 + (k ? -.11 : .11), lp(1.02, Y, a), .36 + .08 * a, k ? -1 : 1, hi > .4 ? -.1 : -.7, -.25, 0, 14);
+    return { y: lp(.95, .84, g) - .07 * b - .27 * lo + .16 * hi, k: 14, vivo: 1, suelo: 1 }; }
   if (an === ANIM.festeja) {
     if (v === 0) { /* avión: brazos abiertos que se ladean con la carrera */ const k = sin(t * 2.6 + i) * .2; pies(); set('bi', 1.34 + k, 0, .18); set('bd', -1.34 + k, 0, .18); set('ai', 0, 0, .22); set('ad', 0, 0, .22); set('esp', -k * .5, 0, .04); set('pec', 0, 0, .14); set('cab', 0, 0, .28); return { y: .945, k: 7, arr: 1 }; }
     if (v === 1) { const y = salta(.92, .2); set('bi', -.42, 0, 2.66); set('bd', .42, 0, 2.66); set('ai', 0, 0, .3); set('ad', 0, 0, .3); set('pec', 0, 0, .14); set('cab', 0, 0, .3); return { y, k: 8, suelo: 1 }; }
