@@ -1024,7 +1024,10 @@ window.addEventListener('hashchange', router);
 // ---------- arranque ----------
 (async () => {
   try {
+    // La sesión puede responder antes de que carguen llamadas.js, musica.js…: sin esperarlos, no entraban llamadas y sus páginas «no existían»
+    const cargado = document.readyState !== 'loading' || new Promise(r => document.addEventListener('DOMContentLoaded', r, { once: true }));
     const d = await fetch('/api/me').then(r => r.ok ? r.json() : null);
+    if (d?.user) await cargado;
     if (d?.user) { state.me = d.user; state.unreadNotif = d.unread_notifications; state.unreadMsgs = d.unread_messages; startApp(); }
     else renderAuth();
   } catch { renderAuth(); }
