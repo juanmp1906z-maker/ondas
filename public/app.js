@@ -754,12 +754,22 @@ function pantallaJuego(marco) {
   // El marco mide siempre lo que de verdad se ve: la ventana menos lo que tenga encima (cabecera) y debajo (menú del celular, reproductor).
   // Se recalcula al girar, al aparecer o esconderse la barra del navegador, al cambiar de tamaño la ventana y si la página se mueve.
   let previo = '';
+  // En el celular se usa también la franja de la muesca: el campo llega al borde y el juego sabe cuánto apartar los botones.
+  const meta = doc.querySelector('meta[name=viewport]'), metaIni = meta?.content || '', sonda = doc.createElement('i');
+  sonda.style.cssText = 'position:fixed;visibility:hidden;pointer-events:none;padding:env(safe-area-inset-top,0px) env(safe-area-inset-right,0px) env(safe-area-inset-bottom,0px) env(safe-area-inset-left,0px)'; marco.append(sonda);
+  const bordes = (gira, W, H) => {
+    const e = getComputedStyle(sonda), n = ['Top', 'Right', 'Bottom', 'Left'].map(l => parseFloat(e['padding' + l]) || 0);
+    // si el navegador ya dejó el margen fuera de la página, no se descuenta dos veces
+    const ancho = W > H ? Math.max(screen.width, screen.height) : Math.min(screen.width, screen.height); if (!on || ancho - W > 20) n[1] = n[3] = 0; if (!on) n[0] = n[2] = 0;
+    const [st, sr, sb, sl] = gira ? [n[1], n[2], n[3], n[0]] : n; let d = null; try { d = marco.querySelector('iframe').contentDocument?.documentElement; } catch {}
+    for (const r of [marco, d]) if (r) for (const [k, v] of [['--st', st], ['--sr', sr], ['--sb', sb], ['--sl', sl], ['--ex', on ? 40 : 0]]) if (r.style.getPropertyValue(k) !== v + 'px') r.style.setProperty(k, v + 'px');
+  };
   const ajusta = () => {
     if (!marco.isConnected) return; const vv = window.visualViewport, z = vv && vv.scale > 1.01, W = Math.round(vv && !z ? vv.width : innerWidth), H = Math.round(vv && !z ? vv.height : innerHeight), s = marco.style; let c;
     if (on) { const gira = H > W && matchMedia('(pointer:coarse)').matches; c = [gira ? H : W, gira ? W : H, gira ? W : 0]; }
     else { let abajo = 0; for (const q of ['.mobile-bar', '#player-bar']) { const e = doc.querySelector(q); if (!e) continue; const r = e.getBoundingClientRect(), st = getComputedStyle(e); if (st.position === 'fixed' && st.display !== 'none' && st.visibility !== 'hidden' && r.height && r.top > H / 2 && r.top < H) abajo = Math.max(abajo, H - r.top); }
       const arriba = marco.getBoundingClientRect().top + scrollY; c = [0, Math.max(240, Math.min(Math.floor(H - arriba - abajo - 10), Math.round(marco.clientWidth / (W > 860 ? 1.4 : .6)))), 0]; }
-    const k = on + c.join(); if (k === previo) return; previo = k;
+    bordes(on && H > W && matchMedia('(pointer:coarse)').matches, W, H); const k = on + c.join(); if (k === previo) return; previo = k;
     s.width = on ? c[0] + 'px' : ''; s.height = c[1] + 'px'; s.left = on ? c[2] + 'px' : '';
   };
   const pronto = () => { ajusta(); [80, 350, 900].forEach(t => setTimeout(ajusta, t)); };
@@ -768,7 +778,7 @@ function pantallaJuego(marco) {
   const cambio = () => { pronto(); if (activo()) pedida = true; else if (pedida) { pedida = false; poner(false); } };
   const fuera = () => { poner(false); doc.removeEventListener('fullscreenchange', cambio); doc.removeEventListener('webkitfullscreenchange', cambio); removeEventListener('hashchange', fuera); for (const e of ['resize', 'orientationchange', 'pageshow']) removeEventListener(e, pronto); window.visualViewport?.removeEventListener('resize', ajusta); mira.disconnect(); clearInterval(reloj); if (window.ondasLleno === poner) delete window.ondasLleno; };
   function poner(v, api = true) {
-    if (v !== on) { on = v; marco.classList.toggle('lleno', v); raiz.classList.toggle('juego-lleno', v); pronto(); }
+    if (v !== on) { on = v; if (meta && marco.dataset.juego === 'futbol') meta.content = v ? metaIni + ', viewport-fit=cover' : metaIni; marco.classList.toggle('lleno', v); raiz.classList.toggle('juego-lleno', v); pronto(); }
     if (v && api && !activo()) {
       const f = raiz.requestFullscreen || raiz.webkitRequestFullscreen;
       try { Promise.resolve(f && f.call(raiz, { navigationUI: 'hide' })).then(() => matchMedia('(pointer:coarse)').matches && screen.orientation?.lock?.('landscape')).catch(() => {}); } catch {}

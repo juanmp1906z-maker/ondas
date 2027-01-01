@@ -545,10 +545,11 @@ body.has-player #ia-fab { bottom: 104px; }
 .game-exit { display: none; }
 body:has(.game-frame) .fab, body:has(.game-frame) #ia-fab { display: none; }
 /* juego a toda la ventana; con el teléfono en vertical se gira para que siempre quede apaisado */
-html.juego-lleno, html.juego-lleno body { overflow: hidden; overscroll-behavior: none; }
+html.juego-lleno, html.juego-lleno body { overflow: hidden; overscroll-behavior: none; background: #060c1c; }
+.game-frame[data-juego="futbol"].lleno.en-red .game-exit { top: calc(10px + var(--st, 0px)); right: calc(12px + var(--sr, 0px)); } /* en línea no hay pausa: el salir va a la esquina y deja sitio a la llamada */
 .game-frame.lleno { position: fixed; top: 0; left: 0; width: 100vw; height: 100vh; width: 100dvw; height: 100dvh; max-width: none; max-height: none; aspect-ratio: auto; margin: 0; border: 0; border-radius: 0; z-index: 2147483000; background: #000; }
 .game-frame.lleno .game-exit { display: block; position: absolute; top: max(8px, env(safe-area-inset-top)); left: 50%; margin-left: -16px; width: 32px; height: 32px; padding: 0; border: 0; border-radius: 50%; background: rgba(8, 14, 32, .55); color: #fff; font-size: 15px; line-height: 32px; opacity: .6; cursor: pointer; }
-.game-frame[data-juego="futbol"].lleno .game-exit { top: 16px; left: auto; right: 60px; margin: 0; } /* junto a la pausa: arriba al centro tapaba la jugada */
+.game-frame[data-juego="futbol"].lleno .game-exit { top: calc(16px + var(--st, 0px)); left: auto; right: calc(60px + var(--sr, 0px)); margin: 0; } /* junto a la pausa: arriba al centro tapaba la jugada */
 .game-frame, .game-frame iframe { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent; }
 @media (orientation: portrait) and (pointer: coarse) {
   .game-frame.lleno { width: 100vh; height: 100vw; width: 100dvh; height: 100dvw; left: 100vw; left: 100dvw; transform: rotate(90deg); transform-origin: 0 0; }
