@@ -1181,6 +1181,19 @@ function unirRelevo(ws, clave, yo, con) {
   const listo = sala.get(con)?.readyState === 1; avisa(ws, listo ? '!listo' : '!solo'); if (listo) avisa(sala.get(con), '!listo');
 }
 setInterval(() => { for (const s of salas.values()) for (const w of s.values()) { if (!w.vivo) { w.terminate(); continue; } w.vivo = false; try { w.ping(); } catch {} } }, 15e3).unref();
+// Servidores para conectar a dos personas. Con las claves de Cloudflare (gratis hasta 1.000 GB al mes) se añade un repetidor cercano a cada una;
+// la clave se queda aquí: a la página solo le llega un permiso personal que caduca.
+const ICE_BASE = [{ urls: ['stun:stun.l.google.com:19302', 'stun:stun.cloudflare.com:3478'] }], iceCache = new Map(); // userId → { t, ice }
+route('GET', '/api/rtc/ice', async ({ user, res }) => {
+  const id = process.env.CF_TURN_ID, clave = process.env.CF_TURN_TOKEN; let c = iceCache.get(user.id);
+  if (id && clave && (!c || now() - c.t > 3600e3)) {
+    try {
+      const r = await fetch(`https://rtc.live.cloudflare.com/v1/turn/keys/${encodeURIComponent(id)}/credentials/generate-ice-servers`, { method: 'POST', headers: { Authorization: 'Bearer ' + clave, 'Content-Type': 'application/json' }, body: JSON.stringify({ ttl: 4 * 3600 }), signal: AbortSignal.timeout(4000) });
+      const d = r.ok ? await r.json() : null; if (d && Array.isArray(d.iceServers)) { c = { t: now(), ice: d.iceServers }; if (iceCache.size > 2000) iceCache.clear(); iceCache.set(user.id, c); } else console.error('repetidor: respuesta', r.status);
+    } catch (e) { console.error('repetidor:', e.message); }
+  }
+  res.setHeader('Cache-Control', 'no-store'); send(res, 200, { iceServers: c ? c.ice : ICE_BASE });
+});
 route('GET', '/api/rtc/online', async ({ query, res }) => {
   const ids = String(query.get('ids') || '').split(',').map(Number).filter(Boolean).slice(0, 100);
   send(res, 200, { online: ids.filter(id => rtcClientes.has(id)) });

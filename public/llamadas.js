@@ -68,8 +68,10 @@ const Llamadas = {
     const L = this.llamada = { id: Math.random().toString(36).slice(2, 12), con: usuario, video, saliente: true, estado: 'llamando', inicio: 0 };
     const sigue = () => this.llamada === L; // tras cada espera: puede que ya se haya colgado
     this.pintar();
+    this.hielo();
     try { if (!await this.pedirMedios(L, video)) return; }
     catch { if (!sigue()) return; toast(video ? 'Necesitamos permiso para usar tu cámara y micrófono' : 'Necesitamos permiso para usar tu micrófono', 'error'); return this.terminar(); }
+    await this.hielo(); if (!sigue()) return;
     this.crearPC();
     this.local.getTracks().forEach(t => this.pc.addTrack(t, this.local));
     this.pintar();
@@ -80,6 +82,14 @@ const Llamadas = {
     if (!sigue()) return;
     this.sonar('salida');
     this.timerSinRespuesta = setTimeout(() => { if (this.llamada?.estado === 'llamando') { toast(`${usuario.name} no contestó`); this.perdida(); this.colgar(true); } }, 40000);
+  },
+
+  // servidores de conexión que da Ondas (con un repetidor cercano si está configurado); si no llegan a tiempo, valen los de siempre
+  hielo() {
+    if (Date.now() - (this.iceT || 0) < 3e6) return this.iceP;
+    this.iceT = Date.now();
+    const p = fetch('/api/rtc/ice').then(r => r.ok ? r.json() : null).then(d => { if (Array.isArray(d?.iceServers) && d.iceServers.length) this.ICE = d.iceServers; }).catch(() => { this.iceT = 0; });
+    return this.iceP = Promise.race([p, new Promise(r => setTimeout(r, 1500))]);
   },
 
   crearPC() {
@@ -103,7 +113,7 @@ const Llamadas = {
       if (this.llamada?.id === ev.callId) return;
       if (this.llamada) { api('POST', '/api/rtc/signal', { to: from.id, type: 'busy', callId: ev.callId }).catch(() => {}); return; }
       this.llamada = { id: ev.callId, con: from, video: ev.video, saliente: false, estado: 'entrante', oferta: ev.data, inicio: 0 };
-      this.pintar(); this.sonar('entrada');
+      this.pintar(); this.sonar('entrada'); this.hielo();
       if (document.hidden && 'Notification' in window && Notification.permission === 'granted') new Notification(`${from.name} te está ${ev.video ? 'videollamando' : 'llamando'}`, { icon: '/favicon.svg' });
       this.señal(from.id, 'ringing').catch(() => {});
       return;
@@ -126,6 +136,7 @@ const Llamadas = {
     try { if (!await this.pedirMedios(L, conVideo)) return; }
     catch { if (!sigue()) return; toast('Necesitamos permiso para usar tu micrófono' + (conVideo ? ' y cámara' : ''), 'error'); return this.rechazar(); }
     L.video = conVideo; L.estado = 'conectando…';
+    await this.hielo(); if (!sigue()) return;
     this.crearPC();
     this.local.getTracks().forEach(t => this.pc.addTrack(t, this.local));
     await this.pc.setRemoteDescription(L.oferta); if (!sigue()) return;

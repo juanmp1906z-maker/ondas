@@ -2,6 +2,7 @@
    El balón tiene giro propio (rad/s en cada eje) y todo sale de él: un pase raso primero patina y luego rueda, el efecto curva en el aire,
    el retroceso lo frena al botar y el giro hacia delante lo hace salir disparado. Números reales: radio 11 cm, resistencia 0,20–0,45 según la
    velocidad, sustentación 1,14·(r·ω/v) hasta 0,32 (Goff y Carré) y balón hueco (I = 2/3·m·r²), por eso al dejar de patinar conserva 3/5 de su velocidad. */
+import { Mate as Math } from './mate.js';
 export const RB = .11;
 const hyp = Math.hypot, KA = .053, G = 9.8, ROCE = .38, RUEDA = 1.45;
 /* un paso de tiempo sin postes ni red. Devuelve la fuerza del bote (0 si no botó). r: azar del césped, 0 para cálculos exactos */

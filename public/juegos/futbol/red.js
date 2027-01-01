@@ -1,8 +1,11 @@
 /* Mundial Ondas · partida en línea y llamada. La señal viaja por Ondas; el juego, la voz y el video van directo entre los dos navegadores.
    Muchas redes (sobre todo datos móviles) no dejan esa conexión directa: entonces el juego y la voz pasan por el relevo de Ondas, y si la directa vuelve se usa otra vez. */
 import { VozRelevo } from './voz-relevo.js';
+export const VERSION = 3; /* los dos aparatos tienen que llevar el mismo juego: si uno tiene la página vieja abierta, se le pide recargar */
 const DIRECTA = 4500 /* lo que se espera a la conexión directa antes de empezar por el relevo */, VUELTA = 14000 /* lo que se espera a un rival que se quedó sin red */;
-const ICE = [{ urls: ['stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:19302', 'stun:stun.cloudflare.com:3478'] }];
+let ICE = [{ urls: ['stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:19302', 'stun:stun.cloudflare.com:3478'] }], iceT = 0;
+/* servidores de conexión que da Ondas: incluye un repetidor cercano si está configurado. Se piden al invitar o al recibir la invitación; si tardan, sirven los de arriba */
+const hielo = () => { if (Date.now() - iceT < 3e6) return; iceT = Date.now(); fetch('/api/rtc/ice').then(r => r.ok ? r.json() : 0).then(d => { if (d && Array.isArray(d.iceServers) && d.iceServers.length) ICE = d.iceServers; }).catch(() => { iceT = 0; }); };
 const api = async (m, u, b) => { const r = await fetch(u, { method: m, headers: b ? { 'Content-Type': 'application/json' } : {}, body: b ? JSON.stringify(b) : undefined }), d = await r.json().catch(() => ({})); if (!r.ok) throw new Error(r.status === 401 && !/login/.test(u) ? 'Entra a tu cuenta de Ondas para jugar en línea' : d.error || 'No se pudo conectar'); return d; };
 export class Red {
   constructor(h) {
@@ -33,22 +36,22 @@ export class Red {
     const on = new Set((await api('GET', '/api/rtc/online?ids=' + a.map(u => u.id).join())).online); return a.map(u => ({ id: u.id, name: u.name, username: u.username, avatar: u.avatar, on: on.has(u.id) })).sort((x, z) => z.on - x.on);
   }
   senal(k, d = {}) { const s = this.s; if (!s) return Promise.resolve(); return api('POST', '/api/rtc/signal', { to: s.con.id, type: 'juego', callId: s.id, data: { k, ...d } }); }
-  async invitar(u, datos) { this.cierra(); this.s = { id: Math.random().toString(36).slice(2, 12), con: u, host: true, datos, ice: [] }; const s = this.s; try { await this.senal('invita', datos); } catch (e) { if (this.s === s) { this.s = null; this.suelta(); } throw e; } this.limite(s, 60000); }
+  async invitar(u, datos) { this.cierra(); this.s = { id: Math.random().toString(36).slice(2, 12), con: u, host: true, datos, ice: [] }; const s = this.s; hielo(); try { await this.senal('invita', { ...datos, ver: VERSION }); } catch (e) { if (this.s === s) { this.s = null; this.suelta(); } throw e; } this.limite(s, 60000); }
   limite(s, ms) { clearTimeout(s.t); s.t = setTimeout(() => { if (this.s === s && !s.pc) { this.senal('cancela').catch(() => {}); this.s = null; this.suelta(); this.h.cerrado(`${s.con.name} no respondió a la invitación`); } }, ms); }
   /* avisos al que invita: 'suena' (ya le apareció) y 'voy' (la aceptó y está entrando) */
   dice(inv, k) { api('POST', '/api/rtc/signal', { to: inv.con.id, type: 'juego', callId: inv.id, data: { k } }).catch(() => {}); }
   cancelar() { if (this.s) this.senal('cancela').catch(() => {}); this.cierra(); }
-  aceptar(inv, eq) { this.cierra(); this.s = { id: inv.id, con: inv.con, host: false, datos: { ...inv.datos, eqB: eq }, ice: [] }; const s = this.s; s.t = setTimeout(() => { if (this.s === s && !s.ok) this.falla('No se pudo conectar con tu rival. Revisen su internet y vuelvan a intentarlo.'); }, 35000); this.abreRelevo(s); return this.senal('acepta', { eq }); }
+  aceptar(inv, eq) { hielo(); this.cierra(); this.s = { id: inv.id, con: inv.con, host: false, datos: { ...inv.datos, eqB: eq }, ice: [] }; const s = this.s; s.t = setTimeout(() => { if (this.s === s && !s.ok) this.falla('No se pudo conectar con tu rival. Revisen su internet y vuelvan a intentarlo.'); }, 35000); this.abreRelevo(s); return this.senal('acepta', { eq, ver: VERSION }); }
   rechazar(inv) { this.dice(inv, 'rechaza'); }
   async recibe(ev) {
     const d = ev.data || {}, s = this.s;
-    if (d.k === 'invita') { if (s && s.id === ev.callId) return; if (s) { api('POST', '/api/rtc/signal', { to: ev.from.id, type: 'juego', callId: ev.callId, data: { k: 'ocupado' } }).catch(() => {}); return; } this.h.invitacion({ id: ev.callId, con: ev.from, datos: d }); return; }
+    if (d.k === 'invita') { if (s && s.id === ev.callId) return; if (s) { api('POST', '/api/rtc/signal', { to: ev.from.id, type: 'juego', callId: ev.callId, data: { k: 'ocupado' } }).catch(() => {}); return; } hielo(); this.h.invitacion({ id: ev.callId, con: ev.from, datos: d }); return; }
     if (d.k === 'cancela' && (!s || s.id !== ev.callId)) return this.h.cancelada(ev.callId);
     if (!s || s.id !== ev.callId || s.con.id !== ev.from.id) return;
     try {
       if (d.k === 'suena' && s.host && !s.pc && !s.viene) this.h.estado(`Le está sonando a ${s.con.name}. Esperando a que conteste…`);
       else if (d.k === 'voy' && s.host && !s.pc) { s.viene = 1; this.limite(s, 120000); this.h.estado(`${s.con.name} aceptó y está entrando al juego…`); }
-      else if (d.k === 'acepta' && s.host && !s.pc) { clearTimeout(s.t); s.datos.eqB = d.eq; this.h.estado('Aceptó. Conectando…'); s.t = setTimeout(() => { if (this.s === s && !s.ok) this.falla('No se pudo conectar con tu rival. Revisen su internet y vuelvan a intentarlo.'); }, 30000); this.abreRelevo(s); this.crea(); const of = await s.pc.createOffer(); await s.pc.setLocalDescription(of); await this.senal('oferta', { sdp: of }); }
+      else if (d.k === 'acepta' && s.host && !s.pc) { clearTimeout(s.t); if (d.ver !== VERSION) { this.senal('cancela').catch(() => {}); return this.falla(`${s.con.name} tiene abierta una versión anterior del juego. Pídele que recargue la página de Ondas e invítalo otra vez.`); } s.datos.eqB = d.eq; this.h.estado('Aceptó. Conectando…'); s.t = setTimeout(() => { if (this.s === s && !s.ok) this.falla('No se pudo conectar con tu rival. Revisen su internet y vuelvan a intentarlo.'); }, 30000); this.abreRelevo(s); this.crea(); const of = await s.pc.createOffer(); await s.pc.setLocalDescription(of); await this.senal('oferta', { sdp: of }); }
       else if (d.k === 'oferta' && !s.host && !s.pc) { this.crea(); await s.pc.setRemoteDescription(d.sdp); s.pc.getTransceivers().forEach(t => t.direction = 'sendrecv'); const tr = s.pc.getTransceivers(); s.ta = tr.find(t => t.receiver.track.kind === 'audio'); s.tv = tr.find(t => t.receiver.track.kind === 'video'); this.ponPistas(); this.vacia(); const r = await s.pc.createAnswer(); await s.pc.setLocalDescription(r); await this.senal('respuesta', { sdp: r }); }
       else if (d.k === 'respuesta' && s.host && s.pc && s.pc.signalingState === 'have-local-offer') { await s.pc.setRemoteDescription(d.sdp); this.vacia(); }
       else if (d.k === 'ice') { if (s.pc && s.pc.remoteDescription) s.pc.addIceCandidate(d.c).catch(() => {}); else s.ice.push(d.c); }
