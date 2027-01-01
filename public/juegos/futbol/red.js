@@ -2,7 +2,7 @@
    Muchas redes (sobre todo datos móviles) no dejan esa conexión directa: entonces el juego y la voz pasan por un relevo, y si la directa vuelve se usa otra vez.
    Hay dos relevos que hablan igual: uno cercano (carpeta repetidor/) y el de Ondas, que siempre está de respaldo. Se escucha en los dos y se envía por el más rápido. */
 import { VozRelevo } from './voz-relevo.js';
-export const VERSION = 3; /* los dos aparatos tienen que llevar el mismo juego: si uno tiene la página vieja abierta, se le pide recargar */
+export const VERSION = 4; /* los dos aparatos tienen que llevar el mismo juego: si uno tiene la página vieja abierta, se le pide recargar */
 const DIRECTA = 4500 /* lo que se espera a la conexión directa antes de empezar por el relevo */, VUELTA = 14000 /* lo que se espera a un rival que se quedó sin red */;
 let ICE = [{ urls: ['stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:19302', 'stun:stun.cloudflare.com:3478'] }], iceT = 0;
 /* servidores de conexión que da Ondas: incluye un repetidor cercano si está configurado. Se piden al invitar o al recibir la invitación; si tardan, sirven los de arriba */
