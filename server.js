@@ -1181,16 +1181,26 @@ function unirRelevo(ws, clave, yo, con) {
   const listo = sala.get(con)?.readyState === 1; avisa(ws, listo ? '!listo' : '!solo'); if (listo) avisa(sala.get(con), '!listo');
 }
 setInterval(() => { for (const s of salas.values()) for (const w of s.values()) { if (!w.vivo) { w.terminate(); continue; } w.vivo = false; try { w.ping(); } catch {} } }, 15e3).unref();
-// Servidores para conectar a dos personas. Con las claves de Cloudflare (gratis hasta 1.000 GB al mes) se añade un repetidor cercano a cada una;
-// la clave se queda aquí: a la página solo le llega un permiso personal que caduca.
+// Servidores para conectar a dos personas. Con la clave de un repetidor (Turnix: gratis hasta 10 GB al mes y sin tarjeta; o Cloudflare) se añade uno cercano;
+// la clave se queda aquí: a la página solo le llega un permiso personal que caduca. Si falla o se acaba el cupo, se sigue como siempre, pasando por Ondas.
 const ICE_BASE = [{ urls: ['stun:stun.l.google.com:19302', 'stun:stun.cloudflare.com:3478'] }], iceCache = new Map(); // userId → { t, ice }
+const pideRepetidor = () => {
+  const e = process.env, pide = (u, clave, cuerpo) => fetch(u, { method: 'POST', headers: { Authorization: 'Bearer ' + clave, 'Content-Type': 'application/json' }, body: JSON.stringify(cuerpo), signal: AbortSignal.timeout(4000) });
+  if (e.TURNIX_TOKEN) return pide('https://turnix.io/api/v1/credentials/ice', e.TURNIX_TOKEN.trim(), { ttl: 4 * 3600, preferred_region: e.TURNIX_REGION || 'us-east' });
+  if (e.CF_TURN_ID && e.CF_TURN_TOKEN) return pide(`https://rtc.live.cloudflare.com/v1/turn/keys/${encodeURIComponent(e.CF_TURN_ID.trim())}/credentials/generate-ice-servers`, e.CF_TURN_TOKEN.trim(), { ttl: 4 * 3600 });
+  return null;
+};
+// Del repetidor solo se toma lo suyo: para la conexión directa se mantienen los servidores de siempre.
+// "turns" por UDP casi ningún navegador lo entiende, y una dirección que no entiende puede impedir la conexión entera
+const limpiaIce = l => l.map(x => ({ ...x, urls: [].concat(x.urls || []).filter(u => /^turns?:/.test(u) && !/^turns:.*transport=udp/.test(u)) })).filter(x => x.urls.length);
 route('GET', '/api/rtc/ice', async ({ user, res }) => {
-  const id = process.env.CF_TURN_ID, clave = process.env.CF_TURN_TOKEN; let c = iceCache.get(user.id);
-  if (id && clave && (!c || now() - c.t > 3600e3)) {
+  let c = iceCache.get(user.id);
+  if (!c || now() - c.t > 3600e3) {
     try {
-      const r = await fetch(`https://rtc.live.cloudflare.com/v1/turn/keys/${encodeURIComponent(id)}/credentials/generate-ice-servers`, { method: 'POST', headers: { Authorization: 'Bearer ' + clave, 'Content-Type': 'application/json' }, body: JSON.stringify({ ttl: 4 * 3600 }), signal: AbortSignal.timeout(4000) });
-      const d = r.ok ? await r.json() : null; if (d && Array.isArray(d.iceServers)) { c = { t: now(), ice: d.iceServers }; if (iceCache.size > 2000) iceCache.clear(); iceCache.set(user.id, c); } else console.error('repetidor: respuesta', r.status);
+      const r = await pideRepetidor();
+      if (r) { const d = r.ok ? await r.json() : null, ice = d && Array.isArray(d.iceServers) ? limpiaIce(d.iceServers) : []; if (ice.length) { c = { t: now(), ice: [...ICE_BASE, ...ice] }; if (iceCache.size > 2000) iceCache.clear(); iceCache.set(user.id, c); } else console.error('repetidor: respuesta', r.status); }
     } catch (e) { console.error('repetidor:', e.message); }
+    if (c && now() - c.t > 3 * 3600e3) { iceCache.delete(user.id); c = null; } // el permiso dura cuatro horas: no dar uno a punto de caducar
   }
   res.setHeader('Cache-Control', 'no-store'); send(res, 200, { iceServers: c ? c.ice : ICE_BASE });
 });
