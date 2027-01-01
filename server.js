@@ -1181,6 +1181,19 @@ function unirRelevo(ws, clave, yo, con) {
   const listo = sala.get(con)?.readyState === 1; avisa(ws, listo ? '!listo' : '!solo'); if (listo) avisa(sala.get(con), '!listo');
 }
 setInterval(() => { for (const s of salas.values()) for (const w of s.values()) { if (!w.vivo) { w.terminate(); continue; } w.vivo = false; try { w.ping(); } catch {} } }, 15e3).unref();
+// Repetidor cercano propio (carpeta repetidor/, en Cloudflare): hace lo mismo que el relevo de arriba, pero más cerca de los jugadores.
+// Ondas decide quién entra: firma un pase de un minuto para una sola sala, sin decir quiénes son. La llave se estrena en cada arranque y no sale de aquí.
+const RELEVO_URL = (process.env.RELEVO_URL ?? (process.env.RENDER ? 'wss://ondas-repetidor.ondas-juegos.workers.dev' : '')).replace(/\/+$/, ''), llavePase = crypto.generateKeyPairSync('ed25519'), paseX = llavePase.publicKey.export({ format: 'jwk' }).x, paseKid = paseX.slice(0, 12);
+route('GET', '/api/rtc/llave', async ({ res }) => send(res, 200, { kid: paseKid, x: paseX }), { auth: false });
+route('GET', '/api/rtc/pase', async ({ user, query, res }) => {
+  const con = Number(query.get('con')), id = query.get('id') || ''; res.setHeader('Cache-Control', 'no-store');
+  if (!con || con === user.id || !/^[a-z0-9]{6,40}$/.test(id)) throw new HttpError(400, 'Sala no válida');
+  if (!RELEVO_URL) return send(res, 200, { url: null });
+  if (!(await sonContactos(user.id, con))) throw new HttpError(403, 'Solo puedes jugar con tus contactos');
+  const s = crypto.createHash('sha256').update([user.id, con].sort((a, b) => a - b).join('-') + ':' + id).digest('hex').slice(0, 32);
+  const c = Buffer.from(JSON.stringify({ k: paseKid, s, l: user.id < con ? 0 : 1, v: now() + 60e3 })).toString('base64url'), f = crypto.sign(null, Buffer.from(c), llavePase.privateKey).toString('base64url');
+  send(res, 200, { url: `${RELEVO_URL}/sala?p=${c}.${f}` });
+});
 // Servidores para conectar a dos personas. Con la clave de un repetidor (Turnix: gratis hasta 10 GB al mes y sin tarjeta; o Cloudflare) se añade uno cercano;
 // la clave se queda aquí: a la página solo le llega un permiso personal que caduca. Si falla o se acaba el cupo, se sigue como siempre, pasando por Ondas.
 const ICE_BASE = [{ urls: ['stun:stun.l.google.com:19302', 'stun:stun.cloudflare.com:3478'] }], iceCache = new Map(); // userId → { t, ice }

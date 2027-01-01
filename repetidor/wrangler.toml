@@ -1,0 +1,17 @@
+# Repetidor de Mundial Ondas (plan gratis de Cloudflare). Para publicarlo: npx wrangler deploy
+name = "ondas-repetidor"
+main = "index.js"
+compatibility_date = "2026-10-01"
+workers_dev = true
+preview_urls = false
+
+[vars]
+ONDAS = "https://ondas-n23l.onrender.com"
+
+[[durable_objects.bindings]]
+name = "SALA"
+class_name = "Sala"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["Sala"]
