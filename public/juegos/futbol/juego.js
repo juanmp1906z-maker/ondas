@@ -302,8 +302,17 @@ function pintaHud(t) {
   if (!pausa && P.fase !== 'gol') { const x = Math.abs(P.b.x) / L; S.publico(.15 + Math.max(0, x - .5) * .5, Math.max(0, x - .7) * .09); }
 }
 /* ================= arranque ================= */
+/* el juego no se ve: o el navegador apagó los gráficos 3D (Chrome lo hace si se caen varias veces, y solo vuelven al reiniciarlo) o no llegaron los archivos */
+function sinVer() {
+  let hay = false; try { const g = document.createElement('canvas').getContext('webgl2'); hay = !!g; g?.getExtension('WEBGL_lose_context')?.loseContext(); } catch { }
+  const u = navigator.userAgent, movil = /Android|iPhone|iPad|Mobile/.test(u) || navigator.maxTouchPoints > 1 && /Mac/.test(u), q = /Edg\//.test(u) ? 'edge' : /Chrome\//.test(u) ? 'chrome' : '';
+  const paso = hay ? E ? 'Pulsa Reintentar para volver a abrir el juego.' : 'Revisa tu internet y vuelve a intentarlo.' : movil ? 'Cierra el navegador por completo, ábrelo de nuevo y entra al juego.' : q ? `Escribe <b>${q}://restart</b> en la barra de direcciones y pulsa Enter. El navegador se reinicia y vuelve a abrir tus pestañas.` : 'Cierra todas las ventanas del navegador y ábrelo de nuevo.';
+  const c = $('#car'); c.innerHTML = `<div class="sv">${hay ? E ? 'Se cortaron los gráficos' : 'No se pudo cargar el juego' : 'Tu navegador apagó los gráficos 3D'}<small>${paso}</small>${hay || movil ? '' : '<small>Si sigue igual, activa «Usar aceleración gráfica» en Configuración › Sistema.</small>'}<button class="bt p">Reintentar</button></div>`; c.classList.remove('no'); c.querySelector('button').onclick = () => location.reload();
+}
 /* al girar o entrar en pantalla completa algunos móviles avisan antes de tener la medida nueva: se vigila el propio lienzo */
 const mide = () => { if (E) E.tp = 1; }; addEventListener('resize', mide); for (const e of ['orientationchange', 'fullscreenchange', 'webkitfullscreenchange']) addEventListener(e, () => [60, 300, 800].forEach(t => setTimeout(mide, t))); window.visualViewport && visualViewport.addEventListener('resize', mide); if (window.ResizeObserver) new ResizeObserver(mide).observe(document.querySelector('#c'));
 try { E = await Escena.crea($('#c'), k => { $('#car i').style.width = k * 100 + '%'; }); E.luz(aj.luz); E.vestir(eA, eB, uniformes(eA, eB), [9, 20]); E.publico(eA.local[0], eA.local[1], eB.local[0], eB.local[1]); $('#car').classList.add('no'); inicio(); requestAnimationFrame(cuadro); red.conectar().then(() => { guarda('tuvo', true); pintaPerfil(); const s = sessionStorage.mo_invita; if (s) { delete sessionStorage.mo_invita; const i = JSON.parse(s); if (Date.now() - i.t < 120000 && i.id !== invVista && !vieja(i)) invitado(i); } }).catch(() => {}); }
-catch (e) { console.error(e); $('#car').textContent = 'Tu navegador no pudo iniciar los gráficos 3D (WebGL).'; }
+catch (e) { console.error(e); sinVer(); }
+/* si los gráficos se caen a mitad de juego el navegador suele devolverlos en un momento; si no vuelven, se explica qué hacer */
+{ let z = 0; const c = $('#c'); c.addEventListener('webglcontextlost', e => { e.preventDefault(); clearTimeout(z); z = setTimeout(sinVer, 4000); }); c.addEventListener('webglcontextrestored', () => { clearTimeout(z); if (E) $('#car').classList.add('no'); }); }
 if (new URLSearchParams(location.search).has('dbg') || sessionStorage.mo_dbg) window.__mo = { get P() { return P; }, get E() { return E; }, partido, elegir, inicio, pulsa, accion, red, get modo() { return modo; }, set yo(v) { yo = v; }, pon2: (a, b) => { eA = porCod(a); eB = porCod(b); }, get linea() { return linea; }, get cine() { return cine; }, salta, FI, cambiar, get V() { return V; } };
