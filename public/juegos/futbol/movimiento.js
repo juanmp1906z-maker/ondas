@@ -82,3 +82,16 @@ export function pierna(hu, L, T, peso = 1) {
   /* apunta el conjunto al destino */ const e = h2.clone().sub(h1).applyQuaternion(nM.clone().multiply(gM.clone().conjugate())), t = h3.clone().sub(h2).applyQuaternion(nP.clone().multiply(gP.clone().conjugate())); u2.copy(e).add(t).normalize(); dq.setFromUnitVectors(u2, u1); nM.premultiply(dq); nP.premultiply(dq);
   if (peso < 1) { nM.slerp(gM, 1 - peso); nP.slerp(gP, 1 - peso); } hu[L[0]].quaternion.copy(hu[0].quaternion).conjugate().multiply(nM); hu[L[1]].quaternion.copy(nM).conjugate().multiply(nP); hu[L[2]].quaternion.copy(nP).conjugate().multiply(gF);
 }
+/* brazo de dos huesos: lleva la muñeca a un punto con el codo hacia donde se pide. El codo solo se dobla en su sentido natural.
+   cad: huesos de la cadera al hombro; L: brazo, antebrazo, mano; AL: su alineación de reposo */
+const bS = V3(), bD = V3(), bP = V3(), bU = V3(), bW = V3(), bN = V3(), bX = V3(), bY = V3(), bZ = V3(), bM = new THREE.Matrix4(), g1 = Qn(), g2 = Qn(), g3 = Qn();
+const marco = (u, n, o) => { bX.copy(n).negate(); bY.copy(u).negate(); bZ.crossVectors(bX, bY); return o.setFromRotationMatrix(bM.makeBasis(bX, bY, bZ)); };
+export function brazo(hu, cad, L, AL, T, codo, peso = 1) {
+  const r = hu[cad[0]]; g1.copy(r.quaternion); bS.copy(r.position); for (let i = 1; i < cad.length; i++) { bS.add(bD.copy(hu[cad[i]].position).applyQuaternion(g1)); g1.multiply(hu[cad[i]].quaternion); } bS.add(bD.copy(hu[L[0]].position).applyQuaternion(g1));
+  const a = hu[L[1]].position.length(), b = hu[L[2]].position.length(); bD.copy(T).sub(bS); const d = cl(bD.length(), abs(a - b) + .05, (a + b) * .99); bD.normalize(); bP.copy(codo).addScaledVector(bD, -codo.dot(bD)); if (bP.lengthSq() < 1e-4) bP.set(0, -1, -.3).addScaledVector(bD, bD.y + .3 * bD.z); bP.normalize();
+  const x = (a * a + d * d - b * b) / (2 * d), h = sqrt(max(0, a * a - x * x)); bU.copy(bD).multiplyScalar(x).addScaledVector(bP, h).divideScalar(a); bW.copy(bD).multiplyScalar(d).addScaledVector(bU, -a).divideScalar(b); bN.crossVectors(bP, bD).normalize();
+  marco(bU, bN, g2).multiply(AL[0]); marco(bW, bN, g3).multiply(AL[1]); g1.conjugate().multiply(g2); g2.conjugate().multiply(g3); if (peso > .995) { hu[L[0]].quaternion.copy(g1); hu[L[1]].quaternion.copy(g2); } else { hu[L[0]].quaternion.slerp(g1, peso); hu[L[1]].quaternion.slerp(g2, peso); }
+}
+/* tumbado, de rodillas o cayendo: cuánto hay que subir el cuerpo para que nada se hunda en el césped. R: grosor de cada parte */
+const aQ = Array.from({ length: 30 }, Qn), aP = Array.from({ length: 30 }, V3); export const puntos = aP, giros = aQ;
+export function esqueleto(hu, PAD, n) { for (let i = 0; i < n; i++) { const p = PAD[i]; if (p < 0) { aQ[i].copy(hu[i].quaternion); aP[i].copy(hu[i].position); } else { aQ[i].copy(aQ[p]).multiply(hu[i].quaternion); aP[i].copy(hu[i].position).applyQuaternion(aQ[p]).add(aP[p]); } } }
