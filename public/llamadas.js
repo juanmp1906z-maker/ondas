@@ -8,11 +8,23 @@ const Llamadas = {
 
   conectar() {
     if (this.es || !state.me) return;
-    this.es = new EventSource('/api/rtc/events');
-    this.es.onmessage = e => { try { this.alRecibir(JSON.parse(e.data)); } catch {} };
-    this.es.onerror = () => { if (!state.me) this.desconectar(); };
+    this.abrirAvisos();
+    clearInterval(this.guardia); this.guardia = setInterval(() => this.revisarAvisos(25000), 3000);
   },
-  desconectar() { this.es?.close(); this.es = null; this.colgar(false); },
+  // Al bloquear el teléfono, cambiar de red o reiniciarse el servidor, la conexión muere sin decir nada y dejaban de entrar llamadas.
+  // Si no se oye el latido del servidor se abre otra, que además trae lo que se perdió en el último minuto.
+  abrirAvisos() {
+    this.es?.close(); this.vivo = Date.now(); this.malas = (this.malas || 0) + 1;
+    const es = this.es = new EventSource('/api/rtc/events' + (this.ultimo ? '?desde=' + this.ultimo : '')), vive = () => { this.vivo = Date.now(); this.malas = 0; };
+    es.onopen = vive; es.addEventListener('latido', vive);
+    es.onmessage = e => { vive(); if (e.lastEventId) this.ultimo = e.lastEventId; try { this.alRecibir(JSON.parse(e.data)); } catch {} };
+    es.onerror = () => { if (!state.me) this.desconectar(); };
+  },
+  revisarAvisos(limite) {
+    const q = Date.now() - this.vivo;
+    if (this.es && state.me && (q > limite || (this.es.readyState === 2 && q > Math.min(60000, 2000 * 2 ** this.malas)))) this.abrirAvisos();
+  },
+  desconectar() { clearInterval(this.guardia); this.es?.close(); this.es = null; this.ultimo = 0; this.colgar(false); },
   señal(to, type, data, extra = {}) {
     return api('POST', '/api/rtc/signal', { to, type, data, callId: this.llamada?.id, video: this.llamada?.video, ...extra });
   },
@@ -23,15 +35,18 @@ const Llamadas = {
     const k = ev.data?.k, viejo = $('#reto');
     if (k === 'cancela' && viejo?.dataset.id === ev.callId) return viejo.remove();
     if (k !== 'invita' || viejo || this.llamada || location.hash.startsWith('#/juegos/futbol')) return;
+    const dice = k => api('POST', '/api/rtc/signal', { to: ev.from.id, type: 'juego', callId: ev.callId, data: { k } }).catch(() => {});
+    dice('suena');
     const el = document.createElement('div'); el.id = 'reto'; el.className = 'card'; el.dataset.id = ev.callId;
     el.style.cssText = 'position:fixed;right:16px;bottom:84px;z-index:200;padding:16px;width:min(330px,calc(100vw - 32px));box-shadow:0 12px 40px rgba(0,0,0,.35)';
     el.innerHTML = `<div class="name">⚽ ${esc(ev.from.name)} ${ev.data.sala ? 'te llama' : 'te reta'}</div><p class="muted small" style="margin:6px 0 12px">${ev.data.sala ? 'Quiere hablar contigo y jugar Mundial Ondas.' : 'Partido en línea de Mundial Ondas, con llamada si quieres.'}</p>
       <div class="row"><button class="btn btn-primary btn-sm" data-r="si">${ev.data.sala ? 'Contestar' : 'Jugar'}</button><button class="btn btn-ghost btn-sm" data-r="no">Ahora no</button></div>`;
-    const fin = setTimeout(() => el.remove(), 42000);
+    const fin = setTimeout(() => el.remove(), 57000);
     el.onclick = e => {
       const r = e.target.closest('[data-r]')?.dataset.r; if (!r) return;
       clearTimeout(fin); el.remove();
-      if (r === 'no') return api('POST', '/api/rtc/signal', { to: ev.from.id, type: 'juego', callId: ev.callId, data: { k: 'rechaza' } }).catch(() => {});
+      if (r === 'no') return dice('rechaza');
+      dice('voy');
       sessionStorage.mo_invita = JSON.stringify({ id: ev.callId, con: ev.from, datos: ev.data, t: Date.now() });
       location.hash = '#/juegos/futbol';
     };
@@ -85,6 +100,7 @@ const Llamadas = {
     const { type, from } = ev;
     if (type === 'juego') return this.reto(ev);
     if (type === 'offer') {
+      if (this.llamada?.id === ev.callId) return;
       if (this.llamada) { api('POST', '/api/rtc/signal', { to: from.id, type: 'busy', callId: ev.callId }).catch(() => {}); return; }
       this.llamada = { id: ev.callId, con: from, video: ev.video, saliente: false, estado: 'entrante', oferta: ev.data, inicio: 0 };
       this.pintar(); this.sonar('entrada');
@@ -193,4 +209,6 @@ const Llamadas = {
   },
 };
 
+document.addEventListener('visibilitychange', () => { if (!document.hidden) Llamadas.revisarAvisos(11000); });
+for (const x of ['pageshow', 'online']) window.addEventListener(x, () => Llamadas.revisarAvisos(11000));
 window.addEventListener('beforeunload', () => { if (Llamadas.llamada) Llamadas.colgar(true); });

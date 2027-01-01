@@ -4,6 +4,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
 const { createClient } = require('@libsql/client');
+const { WebSocketServer } = require('ws');
 
 const ROOT = __dirname;
 try { process.loadEnvFile(path.join(ROOT, '.env')); } catch {}
@@ -1081,25 +1082,50 @@ route('DELETE', '/api/ai', async ({ user, res }) => {
 // ---------- Llamadas y videollamadas (señalización WebRTC por Server-Sent Events) ----------
 // El audio y el video viajan directo entre los navegadores (WebRTC); el servidor solo pasa los mensajes de conexión.
 const rtcClientes = new Map(); // userId → Set(res)
-function rtcEnviar(userId, evento) {
-  const set = rtcClientes.get(userId); if (!set) return 0;
-  const data = `data: ${JSON.stringify(evento)}\n\n`;
-  for (const r of set) { try { r.write(data); } catch {} }
+// Lo enviado en el último minuto se guarda: un teléfono que se reconecta, o un juego que aún estaba cargando, lo recibe al llegar.
+const RTC_GUARDA = 60e3, rtcCola = new Map(), rtcVisto = new Map(); // userId → [{ id, t, ev, n }] · userId → última vez conectado
+let rtcId = 0;
+const rtcCerca = u => rtcClientes.has(u) || now() - (rtcVisto.get(u) || 0) < 90e3; // conectado, o acaba de irse y puede volver
+const rtcSSE = m => `id: ${m.id}\ndata: ${JSON.stringify(m.ev)}\n\n`;
+const rtcInvita = ev => ev.type === 'offer' || (ev.type === 'juego' && ev.data?.k === 'invita');
+function rtcEnviar(userId, ev) {
+  if (!rtcCerca(userId)) return 0;
+  const t = now(), m = { id: rtcId = Math.max(rtcId + 1, t), t, ev, n: JSON.stringify(ev).length }, set = rtcClientes.get(userId);
+  const cola = (rtcCola.get(userId) || []).filter(x => t - x.t < RTC_GUARDA).slice(-199); cola.push(m);
+  let total = 0; for (const x of cola) total += x.n; while (total > 200e3) total -= cola.shift().n; // tope de memoria por persona
+  rtcCola.set(userId, cola);
+  if (!set) return 0;
+  for (const r of set) { try { r.write(rtcSSE(m)); } catch {} }
   return set.size;
 }
+// Una invitación contestada o cancelada ya no se vuelve a entregar.
+function rtcOlvida(userId, callId) { const c = rtcCola.get(userId); if (c) rtcCola.set(userId, c.filter(x => x.ev.callId !== callId)); }
+function rtcPendientes(userId, desde) {
+  const t = now(), cola = (rtcCola.get(userId) || []).filter(x => t - x.t < RTC_GUARDA);
+  if (desde) return cola.filter(x => x.id > desde);
+  const vivas = new Set(cola.filter(x => rtcInvita(x.ev)).map(x => x.ev.callId));
+  return cola.filter(x => vivas.has(x.ev.callId));
+}
+setInterval(() => {
+  const t = now();
+  for (const [u, c] of rtcCola) if (!c.length || t - c[c.length - 1].t > RTC_GUARDA) rtcCola.delete(u);
+  for (const [u, x] of rtcVisto) if (t - x > 5 * 60e3) rtcVisto.delete(u);
+}, 60e3).unref();
 async function sonContactos(a, b) {
   const r = await db.prepare(`SELECT
     EXISTS(SELECT 1 FROM follows WHERE (follower_id = ? AND following_id = ?) OR (follower_id = ? AND following_id = ?)) AS f,
     EXISTS(SELECT 1 FROM messages WHERE (sender_id = ? AND receiver_id = ?) OR (sender_id = ? AND receiver_id = ?)) AS m`).get(a, b, b, a, a, b, b, a);
   return !!(r.f || r.m);
 }
-route('GET', '/api/rtc/events', async ({ req, user, res }) => {
+route('GET', '/api/rtc/events', async ({ req, user, query, res }) => {
   res.writeHead(200, { 'Content-Type': 'text/event-stream; charset=utf-8', 'Cache-Control': 'no-cache, no-transform', Connection: 'keep-alive', 'X-Accel-Buffering': 'no' });
   res.write('retry: 3000\n\n');
+  for (const m of rtcPendientes(user.id, Number(req.headers['last-event-id'] || query.get('desde')) || 0)) res.write(rtcSSE(m));
   if (!rtcClientes.has(user.id)) rtcClientes.set(user.id, new Set());
-  rtcClientes.get(user.id).add(res);
-  const latido = setInterval(() => { try { res.write(': ping\n\n'); } catch {} }, 20000);
-  req.on('close', () => { clearInterval(latido); const s = rtcClientes.get(user.id); if (s) { s.delete(res); if (!s.size) rtcClientes.delete(user.id); } });
+  rtcClientes.get(user.id).add(res); rtcVisto.set(user.id, now());
+  // El latido llega a la página como evento: si deja de oírlo, sabe que su conexión murió y abre otra (pasa al bloquear el teléfono).
+  const latido = setInterval(() => { try { res.write('event: latido\ndata: 1\n\n'); } catch {} }, 10000);
+  req.on('close', () => { clearInterval(latido); rtcVisto.set(user.id, now()); const s = rtcClientes.get(user.id); if (s) { s.delete(res); if (!s.size) rtcClientes.delete(user.id); } });
 });
 route('POST', '/api/rtc/signal', async ({ user, body, res }) => {
   const to = Number(body.to), type = String(body.type || ''), reto = type === 'juego' && body.data?.k === 'invita';
@@ -1110,11 +1136,51 @@ route('POST', '/api/rtc/signal', async ({ user, body, res }) => {
     if (!(await sonContactos(user.id, to))) throw new HttpError(403, 'Solo puedes llamar a tus contactos (personas que sigues, que te siguen o con quienes conversaste)');
   }
   if (JSON.stringify(body.data || '').length > 20000) throw new HttpError(413, 'Señal demasiado grande');
-  const n = rtcEnviar(to, { type, callId: String(body.callId || '').slice(0, 40), video: !!body.video, data: body.data ?? null,
+  const callId = String(body.callId || '').slice(0, 40), k = body.data?.k;
+  if ((type === 'offer' || reto) && !rtcCerca(to)) throw new HttpError(409, 'Esta persona no está conectada a Ondas en este momento');
+  if (['answer', 'reject', 'busy', 'hangup'].includes(type) || (type === 'juego' && ['acepta', 'rechaza', 'ocupado', 'cancela'].includes(k))) rtcOlvida(user.id, callId);
+  if (type === 'hangup' || (type === 'juego' && k === 'cancela')) rtcOlvida(to, callId);
+  const n = rtcEnviar(to, { type, callId, video: !!body.video, data: body.data ?? null,
     from: { id: user.id, username: user.username, name: user.name, avatar: user.avatar } });
-  if (!n && (type === 'offer' || reto)) throw new HttpError(409, 'Esta persona no está conectada a Ondas en este momento');
   send(res, 200, { delivered: n });
 });
+
+// ---------- Relevo: cuando las dos redes no dejan la conexión directa, el partido y la voz pasan por aquí ----------
+// Cada sala es de dos personas que son contactos; el servidor solo reenvía, no guarda nada. Los avisos propios empiezan por «!».
+const relevo = new WebSocketServer({ noServer: true, maxPayload: 32 * 1024, perMessageDeflate: false }), salas = new Map(); // sala → Map(userId → ws)
+async function abrirRelevo(req, socket, head) {
+  const niega = c => { socket.end(`HTTP/1.1 ${c}\r\nConnection: close\r\nContent-Length: 0\r\n\r\n`); };
+  socket.on('error', () => socket.destroy());
+  try {
+    const url = new URL(req.url, 'http://localhost');
+    if (url.pathname !== '/api/rtc/relevo') return niega('404 Not Found');
+    let origen = ''; try { origen = new URL(req.headers.origin).host; } catch {}
+    if (!origen || origen !== req.headers.host) return niega('403 Forbidden');
+    const user = await currentUser(req); if (!user) return niega('401 Unauthorized');
+    const con = Number(url.searchParams.get('con')), id = url.searchParams.get('id') || '';
+    if (!con || con === user.id || !/^[a-z0-9]{6,40}$/.test(id)) return niega('400 Bad Request');
+    if (!(await sonContactos(user.id, con))) return niega('403 Forbidden');
+    if ([...salas.values()].filter(s => s.has(user.id)).length >= 3) return niega('429 Too Many Requests');
+    relevo.handleUpgrade(req, socket, head, ws => unirRelevo(ws, [user.id, con].sort((a, b) => a - b).join('-') + ':' + id, user.id, con));
+  } catch (e) { console.error('relevo:', e.message); niega('500 Internal Server Error'); }
+}
+function unirRelevo(ws, clave, yo, con) {
+  const sala = salas.get(clave) || new Map(); salas.set(clave, sala);
+  const previo = sala.get(yo); sala.set(yo, ws); if (previo) previo.close(4000, 'reemplazada');
+  const avisa = (w, t) => { if (w && w.readyState === 1) w.send(t); };
+  let t0 = now(), cuenta = 0, bytes = 0; ws.vivo = true;
+  ws.on('pong', () => { ws.vivo = true; }); ws.on('error', () => {});
+  ws.on('message', (d, binario) => {
+    const t = now(); if (t - t0 > 1000) { t0 = t; cuenta = bytes = 0; }
+    if (++cuenta > 250 || (bytes += d.length) > 160 * 1024) return; // nadie necesita tanto para un partido
+    const otro = sala.get(con); if (!otro || otro.readyState !== 1 || (!binario && d[0] === 33)) return;
+    if (binario && otro.bufferedAmount > 48 * 1024) return; // si va atrasado, mejor saltar posiciones viejas que acumularlas
+    otro.send(d, { binary: binario });
+  });
+  ws.on('close', () => { if (sala.get(yo) !== ws) return; sala.delete(yo); if (sala.size) avisa(sala.get(con), '!solo'); else salas.delete(clave); });
+  const listo = sala.get(con)?.readyState === 1; avisa(ws, listo ? '!listo' : '!solo'); if (listo) avisa(sala.get(con), '!listo');
+}
+setInterval(() => { for (const s of salas.values()) for (const w of s.values()) { if (!w.vivo) { w.terminate(); continue; } w.vivo = false; try { w.ping(); } catch {} } }, 15e3).unref();
 route('GET', '/api/rtc/online', async ({ query, res }) => {
   const ids = String(query.get('ids') || '').split(',').map(Number).filter(Boolean).slice(0, 100);
   send(res, 200, { online: ids.filter(id => rtcClientes.has(id)) });
@@ -1290,6 +1356,7 @@ const server = http.createServer(async (req, res) => {
     if (!res.headersSent) send(res, e.status || 500, { error: e instanceof HttpError ? e.message : 'Error interno del servidor' });
   }
 });
+server.on('upgrade', abrirRelevo);
 
 // ---------- datos de ejemplo ----------
 async function seed() {
