@@ -38,21 +38,31 @@ const Llamadas = {
     document.body.append(el);
   },
 
+  // Pide micrófono y cámara. Mientras se da el permiso la llamada puede terminar: entonces se apagan en el acto,
+  // para que nadie se quede con el micrófono encendido sin ver ninguna llamada. Devuelve si la llamada sigue en pie.
+  async pedirMedios(L, video) {
+    const m = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true }, video: video ? { width: { ideal: 1280 }, height: { ideal: 720 }, facingMode: 'user' } : false });
+    if (this.llamada !== L) { m.getTracks().forEach(t => t.stop()); return false; }
+    this.local = m; return true;
+  },
+
   // ---------- iniciar ----------
   async iniciar(usuario, video) {
     if (this.llamada) return toast('Ya estás en una llamada', 'error');
     if (!navigator.mediaDevices?.getUserMedia || !window.RTCPeerConnection) return toast('Tu navegador no permite llamadas', 'error');
-    this.llamada = { id: Math.random().toString(36).slice(2, 12), con: usuario, video, saliente: true, estado: 'llamando', inicio: 0 };
+    const L = this.llamada = { id: Math.random().toString(36).slice(2, 12), con: usuario, video, saliente: true, estado: 'llamando', inicio: 0 };
+    const sigue = () => this.llamada === L; // tras cada espera: puede que ya se haya colgado
     this.pintar();
-    try { this.local = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true }, video: video ? { width: { ideal: 1280 }, height: { ideal: 720 }, facingMode: 'user' } : false }); }
-    catch { toast(video ? 'Necesitamos permiso para usar tu cámara y micrófono' : 'Necesitamos permiso para usar tu micrófono', 'error'); return this.terminar(); }
+    try { if (!await this.pedirMedios(L, video)) return; }
+    catch { if (!sigue()) return; toast(video ? 'Necesitamos permiso para usar tu cámara y micrófono' : 'Necesitamos permiso para usar tu micrófono', 'error'); return this.terminar(); }
     this.crearPC();
     this.local.getTracks().forEach(t => this.pc.addTrack(t, this.local));
     this.pintar();
-    const oferta = await this.pc.createOffer();
-    await this.pc.setLocalDescription(oferta);
+    const oferta = await this.pc.createOffer(); if (!sigue()) return;
+    await this.pc.setLocalDescription(oferta); if (!sigue()) return;
     try { await this.señal(usuario.id, 'offer', oferta); }
-    catch (e) { toast(e.message, 'error'); return this.terminar(); }
+    catch (e) { if (!sigue()) return; toast(e.message, 'error'); return this.terminar(); }
+    if (!sigue()) return;
     this.sonar('salida');
     this.timerSinRespuesta = setTimeout(() => { if (this.llamada?.estado === 'llamando') { toast(`${usuario.name} no contestó`); this.perdida(); this.colgar(true); } }, 40000);
   },
@@ -93,17 +103,19 @@ const Llamadas = {
   vaciarIce() { this.colaIce.forEach(c => this.pc.addIceCandidate(c).catch(() => {})); this.colaIce = []; },
 
   async contestar(conVideo) {
-    const L = this.llamada; if (!L) return;
+    const L = this.llamada; if (!L || L.contestada) return;
+    L.contestada = true; // un segundo toque mientras se da el permiso abriría otro micrófono
+    const sigue = () => this.llamada === L;
     this.callarTimbre();
-    try { this.local = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true }, video: conVideo ? { width: { ideal: 1280 }, height: { ideal: 720 }, facingMode: 'user' } : false }); }
-    catch { toast('Necesitamos permiso para usar tu micrófono' + (conVideo ? ' y cámara' : ''), 'error'); return this.rechazar(); }
+    try { if (!await this.pedirMedios(L, conVideo)) return; }
+    catch { if (!sigue()) return; toast('Necesitamos permiso para usar tu micrófono' + (conVideo ? ' y cámara' : ''), 'error'); return this.rechazar(); }
     L.video = conVideo; L.estado = 'conectando…';
     this.crearPC();
     this.local.getTracks().forEach(t => this.pc.addTrack(t, this.local));
-    await this.pc.setRemoteDescription(L.oferta);
+    await this.pc.setRemoteDescription(L.oferta); if (!sigue()) return;
     this.vaciarIce();
-    const resp = await this.pc.createAnswer();
-    await this.pc.setLocalDescription(resp);
+    const resp = await this.pc.createAnswer(); if (!sigue()) return;
+    await this.pc.setLocalDescription(resp); if (!sigue()) return;
     await this.señal(L.con.id, 'answer', resp).catch(() => {});
     this.pintar();
   },

@@ -2,7 +2,7 @@
 const ICE = [{ urls: ['stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:19302', 'stun:stun.cloudflare.com:3478'] }];
 const api = async (m, u, b) => { const r = await fetch(u, { method: m, headers: b ? { 'Content-Type': 'application/json' } : {}, body: b ? JSON.stringify(b) : undefined }), d = await r.json().catch(() => ({})); if (!r.ok) throw new Error(r.status === 401 && !/login/.test(u) ? 'Entra a tu cuenta de Ondas para jugar en línea' : d.error || 'No se pudo conectar'); return d; };
 export class Red {
-  constructor(h) { this.h = h; this.s = null; this.stream = null; this.mic = null; this.cam = null; }
+  constructor(h) { this.h = h; this.s = null; this.stream = null; this.mic = null; this.cam = null; this.turno = { mic: 0, cam: 0 }; }
   conectar() { return this.con || (this.con = this._con().catch(e => { this.con = null; throw e; })); } // una sola conexión aunque se pida dos veces
   async _con() {
     this.yo = (await api('GET', '/api/me')).user; if (!this.yo) throw new Error('Entra a tu cuenta de Ondas para jugar en línea');
@@ -18,7 +18,7 @@ export class Red {
     const on = new Set((await api('GET', '/api/rtc/online?ids=' + a.map(u => u.id).join())).online); return a.map(u => ({ id: u.id, name: u.name, username: u.username, avatar: u.avatar, on: on.has(u.id) })).sort((x, z) => z.on - x.on);
   }
   senal(k, d = {}) { const s = this.s; if (!s) return Promise.resolve(); return api('POST', '/api/rtc/signal', { to: s.con.id, type: 'juego', callId: s.id, data: { k, ...d } }); }
-  async invitar(u, datos) { this.cierra(); this.s = { id: Math.random().toString(36).slice(2, 12), con: u, host: true, datos, ice: [] }; const s = this.s; try { await this.senal('invita', datos); } catch (e) { this.s = null; throw e; } s.t = setTimeout(() => { if (this.s === s && !s.pc) { this.senal('cancela').catch(() => {}); this.s = null; this.h.cerrado(`${u.name} no respondió a la invitación`); } }, 45000); }
+  async invitar(u, datos) { this.cierra(); this.s = { id: Math.random().toString(36).slice(2, 12), con: u, host: true, datos, ice: [] }; const s = this.s; try { await this.senal('invita', datos); } catch (e) { if (this.s === s) { this.s = null; this.suelta(); } throw e; } s.t = setTimeout(() => { if (this.s === s && !s.pc) { this.senal('cancela').catch(() => {}); this.s = null; this.suelta(); this.h.cerrado(`${u.name} no respondió a la invitación`); } }, 45000); }
   cancelar() { if (this.s) this.senal('cancela').catch(() => {}); this.cierra(); }
   aceptar(inv, eq) { this.cierra(); this.s = { id: inv.id, con: inv.con, host: false, datos: { ...inv.datos, eqB: eq }, ice: [] }; const s = this.s; s.t = setTimeout(() => { if (this.s === s && !s.ok) this.falla('No se pudo conectar con tu rival'); }, 30000); return this.senal('acepta', { eq }); }
   rechazar(inv) { api('POST', '/api/rtc/signal', { to: inv.con.id, type: 'juego', callId: inv.id, data: { k: 'rechaza' } }).catch(() => {}); }
@@ -50,8 +50,11 @@ export class Red {
   msg(o) { const c = this.s && this.s.orden; if (c && c.readyState === 'open') c.send(JSON.stringify(o)); }
   bin(b) { const c = this.s && this.s.rapido; if (c && c.readyState === 'open' && c.bufferedAmount < 20000) c.send(b); }
   ponPistas() { const s = this.s; if (!s) return; s.ta && s.ta.sender.replaceTrack(this.mic).catch(() => {}); s.tv && s.tv.sender.replaceTrack(this.cam).catch(() => {}); }
-  /* activa o apaga micrófono y cámara; solo se piden cuando la persona lo decide */
-  async usar(que, si) { const k = que === 'mic' ? 'mic' : 'cam'; if (!si) { this[k] && this[k].stop(); this[k] = null; } else if (!this[k]) { const st = await navigator.mediaDevices.getUserMedia(k === 'mic' ? { audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } } : { video: { width: { ideal: 320 }, height: { ideal: 240 }, frameRate: { ideal: 15 }, facingMode: 'user' } }); this[k] = st.getTracks()[0]; } this.ponPistas(); this.h.propio(this.mic, this.cam); }
+  /* activa o apaga micrófono y cámara; solo se piden cuando la persona lo decide. Mientras se da el permiso puede acabarse la llamada o cambiar la orden:
+     cada orden lleva su turno y, si al llegar el permiso ya no es la última, se apaga en el acto */
+  async usar(que, si) { const k = que === 'mic' ? 'mic' : 'cam', n = ++this.turno[k]; if (!si) { this[k] && this[k].stop(); this[k] = null; } else if (!this[k]) { let st; try { st = await navigator.mediaDevices.getUserMedia(k === 'mic' ? { audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } } : { video: { width: { ideal: 320 }, height: { ideal: 240 }, frameRate: { ideal: 15 }, facingMode: 'user' } }); } catch (e) { if (n !== this.turno[k]) return; throw e; } if (n !== this.turno[k]) return st.getTracks().forEach(t => t.stop()); this[k] = st.getTracks()[0]; } this.ponPistas(); this.h.propio(this.mic, this.cam); }
   falla(t, callado) { if (!callado && this.s) this.senal('cancela').catch(() => {}); this.cierra(); this.h.cerrado(t); }
-  cierra() { const s = this.s; this.s = null; if (!s) return; clearTimeout(s.t); try { s.pc && s.pc.close(); } catch {} this.mic && this.mic.stop(); this.cam && this.cam.stop(); this.mic = this.cam = null; this.stream = null; this.h.propio(null, null); this.h.media(null); }
+  cierra() { const s = this.s; this.s = null; if (!s) return; clearTimeout(s.t); try { s.pc && s.pc.close(); } catch {} this.suelta(); this.stream = null; this.h.media(null); }
+  /* sin llamada no queda nada encendido, ni siquiera un permiso que esté por llegar */
+  suelta() { this.turno.mic++; this.turno.cam++; this.mic && this.mic.stop(); this.cam && this.cam.stop(); this.mic = this.cam = null; this.h.propio(null, null); }
 }
