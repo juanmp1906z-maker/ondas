@@ -32,7 +32,7 @@ export function divisiones(C) {
   }
   addEventListener('online', () => envia());
   const avisa = (que, mas = {}, urge) => { const a = act, c = { ...a.c, que, ...mas }; if (urge && navigator.sendBeacon) return navigator.sendBeacon('/api/futbol/partido', new Blob([JSON.stringify(c)], { type: 'application/json' })); /* al volver, el teléfono tarda en recuperar internet: se insiste mientras siga valiendo */ const va = k => pide('POST', 'partido', c, true).catch(() => { if (k < 6 && act === a && !a.dicho && a.n === mas.n) setTimeout(va, 1200 * k, k + 1); }); va(1); };
-  function abre(s, con) { act = { c: { sala: s.id, np: s.np, con: con.id }, id: `${s.id}:${s.np}`, con, n: 0, dicho: '', est: null }; const a = act, va = k => pide('POST', 'partido', { ...a.c, que: 'abre' }).catch(() => { if (k < 4 && act === a && !a.dicho) setTimeout(va, 2500 * k, k + 1); }); va(1); }
+  function abre(s, con) { if (!s || !con) { act = null; return; } /* sin rival conocido se juega igual, solo que no suma puntos */ act = { c: { sala: s.id, np: s.np, con: con.id }, id: `${s.id}:${s.np}`, con, n: 0, dicho: '', est: null }; const a = act, va = k => pide('POST', 'partido', { ...a.c, que: 'abre' }).catch(() => { if (k < 4 && act === a && !a.dicho) setTimeout(va, 2500 * k, k + 1); }); va(1); }
   const juega = () => !!act && !act.dicho;
   /* una sola vez por partido: 'final' con el marcador, 'abandono' o 'caida'. urge: la página se está cerrando */
   function di(que, mios, suyos, urge) {
