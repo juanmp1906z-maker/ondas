@@ -57,7 +57,7 @@ export class Red {
       else if (d.k === 'oferta' && !s.host && !s.pc) { this.crea(); await s.pc.setRemoteDescription(d.sdp); s.pc.getTransceivers().forEach(t => t.direction = 'sendrecv'); const tr = s.pc.getTransceivers(); s.ta = tr.find(t => t.receiver.track.kind === 'audio'); s.tv = tr.find(t => t.receiver.track.kind === 'video'); this.ponPistas(); this.vacia(); const r = await s.pc.createAnswer(); await s.pc.setLocalDescription(r); await this.senal('respuesta', { sdp: r }); }
       else if (d.k === 'respuesta' && s.host && s.pc && s.pc.signalingState === 'have-local-offer') { await s.pc.setRemoteDescription(d.sdp); this.vacia(); }
       else if (d.k === 'ice') { if (s.pc && s.pc.remoteDescription) s.pc.addIceCandidate(d.c).catch(() => {}); else s.ice.push(d.c); }
-      else if (d.k === 'rechaza') this.falla(`${s.con.name} no puede jugar ahora`, true); else if (d.k === 'ocupado') this.falla(`${s.con.name} está en otro partido`, true); else if (d.k === 'cancela') this.falla(`${s.con.name} salió del partido`, true);
+      else if (d.k === 'rechaza') this.falla(`${s.con.name} no puede jugar ahora`, true); else if (d.k === 'ocupado') this.falla(`${s.con.name} está en otro partido`, true); else if (d.k === 'cancela') this.falla((d.corte ? 'Se cortó la conexión del partido' : `${s.con.name} salió del partido`), true);
     } catch (e) { if (this.s === s && !s.ws) this.falla('Falló la conexión: ' + e.message); else console.warn('conexión directa:', e.message); }
   }
   vacia() { const s = this.s; s.ice.forEach(c => s.pc.addIceCandidate(c).catch(() => {})); s.ice = []; }
@@ -126,7 +126,7 @@ export class Red {
   /* activa o apaga micrófono y cámara; solo se piden cuando la persona lo decide. Mientras se da el permiso puede acabarse la llamada o cambiar la orden:
      cada orden lleva su turno y, si al llegar el permiso ya no es la última, se apaga en el acto */
   async usar(que, si) { const k = que === 'mic' ? 'mic' : 'cam', n = ++this.turno[k]; if (!si) { this[k] && this[k].stop(); this[k] = null; } else if (!this[k]) { let st; try { st = await navigator.mediaDevices.getUserMedia(k === 'mic' ? { audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } } : { video: { width: { ideal: 320 }, height: { ideal: 240 }, frameRate: { ideal: 15 }, facingMode: 'user' } }); } catch (e) { if (n !== this.turno[k]) return; throw e; } if (n !== this.turno[k]) return st.getTracks().forEach(t => t.stop()); this[k] = st.getTracks()[0]; } this.ponPistas(); this.h.propio(this.mic, this.cam); }
-  falla(t, callado) { if (!callado && this.s) this.senal('cancela').catch(() => {}); this.cierra(); this.h.cerrado(t); }
+  falla(t, callado) { if (!callado && this.s) this.senal('cancela', { corte: 1 }).catch(() => {}); this.cierra(); this.h.cerrado(t); }
   cierra() { const s = this.s; this.s = null; if (!s) return; clearTimeout(s.t); clearTimeout(s.adios); clearInterval(s.reloj); this.voz(null); for (const w of [s.ws, s.cf]) try { w && w.close(); } catch {} try { s.pc && s.pc.close(); } catch {} this.suelta(); this.stream = null; this.h.media(null); }
   /* sin llamada no queda nada encendido, ni siquiera un permiso que esté por llegar */
   suelta() { this.turno.mic++; this.turno.cam++; this.mic && this.mic.stop(); this.cam && this.cam.stop(); this.mic = this.cam = null; this.h.propio(null, null); }

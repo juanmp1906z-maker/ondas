@@ -26,7 +26,17 @@ es('seis divisiones, con sus límites', [0, 199, 200, 399, 400, 650, 949, 950, 1
   es('abandona a', v({ a_dice: 'abandono' }), [-1, 'abandono']); es('abandona b y a ve el corte', v({ a_dice: 'caida', b_dice: 'abandono' }), [1, 'abandono']);
   es('sale justo al final: vale el marcador', v({ a_dice: '0-2', b_dice: 'abandono' }), [-1, 'final']);
   es('sale de la pantalla y no vuelve: abandono', v({ a_dice: 'caida', b_fuera: 3 }), [1, 'abandono']); es('salió pero había vuelto: corte', v({ a_dice: 'caida', b_fuera: 4 }), null);
-  es('fuera al acabar: se le espera', v({ a_dice: '1-0', b_fuera: 1 }), null); es('fuera y no volvió en dos minutos', v({ a_dice: '1-0', b_fuera: 1 }, 400e3), [1, 'final']); }
+  es('fuera al acabar: se le espera', v({ a_dice: '1-0', b_fuera: 1 }), null); es('fuera y no volvió en dos minutos', v({ a_dice: '1-0', b_fuera: 1 }, 400e3), [1, 'final']);
+  /* quedarse sin internet cuando se va perdiendo: a quién se le apunta */ const c = (a, b, t = 201e3, o = {}) => { const x = D.veredicto(p({ a_dice: a, b_dice: b, ...o }), t); return x && [x.r, x.motivo, x.culpa]; }, nadie = [null, 'caida', null];
+  es('corte: el que perdía estaba sin internet', [c('caida:0-1:sin', 'caida:0-1'), c('caida:2-1', 'caida:2-1:sin')], [[null, 'caida', 'a'], [null, 'caida', 'b']]);
+  es('corte: el que ganaba o empataba no tiene culpa', [c('caida:1-0:sin', 'caida:1-0'), c('caida:1-1:sin', 'caida:1-1')], [nadie, nadie]);
+  es('corte: sin internet los dos, o ninguno, nadie tiene culpa', [c('caida:0-1:sin', 'caida:0-1:sin'), c('caida:0-1', 'caida:0-1')], [nadie, nadie]);
+  es('corte del que ganaba: el que perdía y seguía conectado no paga', c('caida:0-1', 'caida:0-1:sin'), nadie);
+  es('corte: si no cuentan lo mismo, nadie tiene culpa', c('caida:1-1:sin', 'caida:0-1'), nadie); es('corte: un aparato con la versión de antes no culpa ni es culpado', [c('caida', 'caida:0-1'), c('caida:0-1:sin', 'caida')], [nadie, nadie]);
+  es('corte justo al final, perdiendo', c('caida:0-1:sin', '0-1'), [null, 'caida', 'a']);
+  es('corte y no da señales: se le espera diez minutos', [c(null, 'caida:0-1', 500e3), c(null, 'caida:0-1', 900e3)], [null, [null, 'caida', 'a']]);
+  es('no da señales, pero el que avisa también estaba sin internet, o perdía él', [c(null, 'caida:0-1:sin', 9e7), c(null, 'caida:1-0', 9e7), c(null, 'caida:0-0', 9e7)], [null, null, null]);
+  es('corte habiendo salido de la pantalla: sigue siendo abandono', c(null, 'caida:0-1', 201e3, { a_fuera: 1 })?.slice(0, 2), [-1, 'abandono']); }
 
 /* ---------- servidor ---------- */
 const borra = d => { try { fs.rmSync(d, { recursive: true, force: true, maxRetries: 3, retryDelay: 200 }); } catch { } }; /* Windows tarda en soltar la base: lo que quede se borra en la próxima vez */ for (const d of fs.readdirSync(os.tmpdir())) if (d.startsWith('divisiones-')) borra(path.join(os.tmpdir(), d));
@@ -59,6 +69,16 @@ try {
   await pone(300, 300); await juega(); await di(a, b, np, 'caida'); r = await di(b, a, np, 'abandono'); es('ABANDONAR: pierde quien se va', [r.r, r.motivo, r.mas, await pts()], [-1, 'abandono', -20, [325, 280]]);
   await pone(300, 300); await juega(10); await di(b, a, np, 'abandono'); r = await mira(a, b, np); es('abandono nada más empezar: el otro no suma', [r.pronto, r.mas, await pts()], [true, 0, [300, 280]]);
   await pone(300, 300); await juega(); await di(a, b, np, 'caida'); r = await di(b, a, np, 'caida'); es('CORTE de conexión: nadie pierde', [r.cerrado, r.r, r.motivo, await pts()], [true, null, 'caida', [300, 300]]);
+  /* quedarse sin internet perdiendo: uno al día se perdona */ const corte = async (x, y, gx, gy, sx, sy) => { await pone(300, 300); await di(x, y, np, 'caida', { mios: gx, suyos: gy, ...(sx ? { sin: 1 } : {}) }); return di(y, x, np, 'caida', { mios: gy, suyos: gx, ...(sy ? { sin: 1 } : {}) }); }, dia = h => bd.execute({ sql: "UPDATE futbol_partidos SET inicio = inicio - ? WHERE fin LIKE 'caida:%'", args: [h * 3600e3] });
+  await juega(); await corte(a, b, 2, 0, 1, 0); await juega(); await corte(a, b, 0, 1, 0, 1); await juega(); await corte(a, b, 0, 1, 1, 1); es('cortes sin culpa: nadie pierde', await pts(), [300, 300]);
+  await juega(); r = await corte(a, b, 0, 1, 1, 0); es('PRIMER corte perdiendo: se perdona', [r.perdon, r.mas, (await mira(a, b, np)).perdon, await pts()], ['rival', 0, 'yo', [300, 300]]);
+  await juega(); r = await corte(a, b, 1, 2, 1, 0); const r2 = await mira(a, b, np); es('SEGUNDO corte perdiendo: derrota', [r.motivo, r.r, r.mas, r2.r, r2.mas, r2.perdon, await pts()], ['corte', 1, 25, -1, -20, '', [280, 325]]);
+  await juega(); r = await corte(b, a, 0, 1, 1, 0); es('cada uno tiene su perdón', [r.perdon, await pts()], ['rival', [300, 300]]); await juega(); await corte(b, a, 0, 1, 1, 0); es('SEGUNDO corte del otro: derrota', await pts(), [325, 280]);
+  await juega(10); await corte(a, b, 0, 1, 1, 0); r = await mira(b, a, np); es('segundo corte nada más empezar: el otro no suma', [r.pronto, r.mas, await pts()], [true, 0, [280, 300]]);
+  await dia(23); await juega(); await corte(a, b, 0, 1, 1, 0); es('a las 23 horas todavía no se perdona otro', await pts(), [280, 325]); await dia(2); await juega(); await corte(a, b, 0, 1, 1, 0); es('pasado un día se perdona otra vez', await pts(), [300, 300]);
+  await juega(1200); await pone(300, 300); r = await di(b, a, np, 'caida', { mios: 1, suyos: 0 }); await bd.execute({ sql: 'UPDATE futbol_partidos SET b_hora = b_hora - 660000 WHERE id LIKE ?', args: [`%:${S}:${np}`] }); await pide(b, 'GET', '/api/futbol/division'); es('segundo corte y no vuelve: derrota a los diez minutos', [r.cerrado, await pts()], [false, [280, 325]]);
+  r = await di(a, b, np, 'caida', { mios: 0, suyos: 1, sin: 1 }); es('al volver se entera, y no se resta otra vez', [r.motivo, r.r, r.mas, await pts()], ['corte', -1, -20, [280, 325]]);
+  es('marcador raro en un corte: se rechaza', (await di(a, b, 1, 'caida', { mios: -1, suyos: 0 })).s, 400); await pone(300, 300);
   await juega(); await di(b, a, np, 'fuera', { n: 1 }); r = await di(a, b, np, 'caida'); es('sale de la aplicación y se corta: abandono suyo', [r.r, r.motivo, await pts()], [1, 'abandono', [325, 280]]);
   await pone(300, 300); await juega(); await di(b, a, np, 'vuelve', { n: 2 }); await di(b, a, np, 'fuera', { n: 1 }); r = await di(a, b, np, 'caida'); es('los avisos desordenados no culpan a quien volvió', [r.cerrado, await pts()], [false, [300, 300]]);
 

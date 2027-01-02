@@ -1264,7 +1264,9 @@ const puntosDe = async ids => new Map((await db.prepare(`SELECT * FROM futbol_di
 const partidoDiv = id => db.prepare('SELECT * FROM futbol_partidos WHERE id = ?').get(id);
 // Si ya se puede decidir, apunta el resultado y mueve los puntos. Va todo en una sola operación y solo la primera vez: aunque los dos avisos lleguen a la vez, no se suma doble.
 async function cierraPartido(p) {
-  const v = p.fin ? null : DIV.veredicto(p, now()); if (!v) return p;
+  let v = p.fin ? null : DIV.veredicto(p, now()); if (!v) return p;
+  // se quedó sin internet cuando iba perdiendo: se perdona uno al día («caida:a» o «caida:b»); el siguiente es derrota
+  if (v.culpa && await db.prepare("SELECT 1 AS si FROM futbol_partidos WHERE (a = ? AND fin = 'caida:a' OR b = ? AND fin = 'caida:b') AND inicio > ? LIMIT 1").get(p[v.culpa], p[v.culpa], p.inicio - DIV.PERDON)) v = DIV.castiga(v);
   const t = now(), m = await puntosDe([p.a, p.b]), pa = fichaDiv(m.get(p.a)).puntos, pb = fichaDiv(m.get(p.b)).puntos, abierto = '(SELECT fin FROM futbol_partidos WHERE id = ?) IS NULL', l = [], mas = {};
   for (const [k, u, mio, suyo, r] of [['a', p.a, pa, pb, v.r], ['b', p.b, pb, pa, v.r === null ? null : -v.r]]) {
     const cuenta = r !== null && !(v.pronto && r > 0), n = mas[k] = cuenta ? DIV.cambio(mio, suyo, r) : 0; if (!cuenta) continue;
@@ -1273,15 +1275,15 @@ async function cierraPartido(p) {
       racha = CASE WHEN ? THEN racha + 1 ELSE 0 END, racha_max = MAX(racha_max, CASE WHEN ? THEN racha + 1 ELSE 0 END), updated_at = ? WHERE user_id = ? AND ${abierto}`,
       args: [n, n, +(r > 0), +(r === 0), +(r < 0), +(r > 0), +(r > 0), t, u, p.id] });
   }
-  l.push({ sql: 'UPDATE futbol_partidos SET fin = ?, r = ?, a_antes = ?, b_antes = ?, a_mas = ?, b_mas = ? WHERE id = ? AND fin IS NULL', args: [v.motivo + (v.pronto ? ':pronto' : ''), v.r, pa, pb, mas.a, mas.b, p.id] });
+  l.push({ sql: 'UPDATE futbol_partidos SET fin = ?, r = ?, a_antes = ?, b_antes = ?, a_mas = ?, b_mas = ? WHERE id = ? AND fin IS NULL', args: [v.motivo + (v.culpa ? ':' + v.culpa : v.r !== null && v.pronto ? ':pronto' : ''), v.r, pa, pb, mas.a, mas.b, p.id] });
   await client.batch(l, 'write');
   return partidoDiv(p.id);
 }
 // Lo que ve cada uno de su partido: si ya contó, cuántos puntos fueron; si no, a quién se espera.
 function verPartido(p, k) {
   const o = k === 'a' ? 'b' : 'a'; if (!p.fin) return { cerrado: false, dije: !!p[k + '_dice'], dijo: !!p[o + '_dice'] };
-  const [motivo, pronto] = p.fin.split(':'), antes = p[k + '_antes'], ahora = antes + p[k + '_mas'];
-  return { cerrado: true, motivo, pronto: !!pronto, r: p.r === null ? null : p.r * (k === 'a' ? 1 : -1) || 0, mas: p[k + '_mas'], antes, ahora, div0: DIV.division(antes), div: DIV.division(ahora) };
+  const [motivo, mas] = p.fin.split(':'), antes = p[k + '_antes'], ahora = antes + p[k + '_mas'];
+  return { cerrado: true, motivo, pronto: mas === 'pronto', perdon: mas === k ? 'yo' : mas === o ? 'rival' : '', r: p.r === null ? null : p.r * (k === 'a' ? 1 : -1) || 0, mas: p[k + '_mas'], antes, ahora, div0: DIV.division(antes), div: DIV.division(ahora) };
 }
 function datosPartido(user, q) {
   const con = Number(q.con), np = Number(q.np), sala = String(q.sala || '');
@@ -1293,7 +1295,7 @@ route('POST', '/api/futbol/partido', async ({ user, body, res }) => {
   const { a, b, con, k, id } = datosPartido(user, body), que = String(body.que || ''), t = now();
   if (!['abre', 'final', 'abandono', 'caida', 'fuera', 'vuelve'].includes(que)) throw new HttpError(400, 'Aviso no válido');
   let dice = null, fuera = 0;
-  if (que === 'final') { const g = [body.mios, body.suyos].map(Number); if (!g.every(x => Number.isInteger(x) && x >= 0 && x < 100)) throw new HttpError(400, 'Marcador no válido'); if (k === 'b') g.reverse(); dice = g.join('-'); }
+  if (que === 'final' || que === 'caida' && body.mios !== undefined) { const g = [body.mios, body.suyos].map(Number); if (!g.every(x => Number.isInteger(x) && x >= 0 && x < 100)) throw new HttpError(400, 'Marcador no válido'); if (k === 'b') g.reverse(); dice = que === 'final' ? g.join('-') : `caida:${g.join('-')}${body.sin ? ':sin' : ''}`; }
   else if (que === 'abandono' || que === 'caida') dice = que;
   else if (que !== 'abre') { fuera = Number(body.n); if (!Number.isInteger(fuera) || fuera < 1 || fuera > 99999 || (fuera & 1) !== +(que === 'fuera')) throw new HttpError(400, 'Aviso no válido'); }
   if (!(await partidoDiv(id))) {
